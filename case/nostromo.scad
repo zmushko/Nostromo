@@ -138,6 +138,36 @@ module make_arc(y) {
     }
 }
 
+// Alignment arch for cap — sits on top of long wall
+// flip=true puts screw head recess on y=wall side (back wall)
+module wall_arch(flip=false) {
+    screw_head_d = 6.2;
+    screw_head_h = 1;
+    difference() {
+        union() {
+            // Rectangular base
+            translate([-5, 0, 0])
+                cube([10, wall, 5]);
+            // Semi-cylinder (upper half): d=8, axis along Y at z=5
+            intersection() {
+                translate([0, 0, 5])
+                    rotate([-90, 0, 0])
+                        cylinder(d=10, h=wall, $fn=32);
+//                translate([-4, 0, 5])
+//                    cube([8, wall, 4]);
+            }
+        }
+        // M3 through-hole along arch axis
+        translate([0, -1, 5])
+            rotate([-90, 0, 0])
+                cylinder(d=3, h=wall + 2, $fn=32);
+        // Screw head recess from outside
+//        translate([0, flip ? wall - screw_head_h : -1, 5])
+//            rotate([-90, 0, 0])
+//                cylinder(d=screw_head_d, h=screw_head_h + 1, $fn=32);
+    }
+}
+
 // Main shell with two internal compartments
 module nostromo() {
     difference() {
@@ -170,7 +200,7 @@ module nostromo() {
 
         // remove material for screen (front face)
         translate([0, wall + 13, wall + 3])
-            cube([wall + 1, 75, 51]);
+            cube([wall + 1, 76, 51]);
 
         // remove material for ports
         translate([port_cutout_x, outer_y - wall - 1, port_cutout_z])
@@ -204,8 +234,10 @@ module nostromo() {
             cube([spk_inner_y + wall + 1, screwdriver_access_d, wall + 1]);
 
         // cat small hole for the wired speaker
-        translate([wall + 20, outer_y - 20, rpi_inner_z + wall - 2])
-                cube([100, 2, 1]);
+        // translate([wall + 20, outer_y - 20, rpi_inner_z + wall - 2])
+        //         cube([100, 2, 1]);
+        translate([wall + 20, outer_y - 20, rpi_inner_z + wall - 5])
+                cube([100, 2.5, 1.5]);
 
         translate([wall + 58, wall + 20, 0])
             cylinder(d=m3_boss_inner_d, h=wall + 1, $fn=32);
@@ -281,6 +313,12 @@ translate([wall + 58, wall + rpi_inner_x - 14, 0])
 screwdriver_access_arches();
 make_arc(rpi_board_y + rpi_mount_edge_offset_y);
 make_arc(rpi_board_y + rpi_mount_edge_offset_y + rpi_mount_spacing_y);
+
+// Alignment arches on top of long walls (front and back)
+translate([14, 0, outer_z - wall - 1])
+    wall_arch(flip=false);
+translate([14, outer_y - wall, outer_z - wall - 1])
+    wall_arch(flip=true);
 
 // ============================================
 // NOTES:

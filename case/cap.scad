@@ -28,14 +28,14 @@ outer_x = rpi_inner_y + wall + spk_inner_y + 2 * wall;
 outer_y = rpi_inner_x + 2 * wall;
 outer_z = rpi_inner_z + 2 * wall;
 
-m3_boss_inner_d = 3.8;
+m3_boss_inner_d = 3.7;
 
 // --- Cap parameters ---
 cap_h     = 5;          // total cap thickness
 thin_h    = 3;          // thickness in port/screw areas
 pocket_d  = cap_h - thin_h;  // pocket depth = 2mm
 pocket_z  = cap_h - pocket_d; // pocket starts at this Z (from top)
-edge_r    = 1.5;        // rounding radius for top edges
+edge_r    = 3;          // rounding radius for top edges (matches body wall)
 
 // Screw holes — M3 through-holes (case bosses)
 screw_d   = 3.4;
@@ -331,6 +331,30 @@ module audio_cutout() {
         cylinder(d=13, h=cap_h + 1, $fn=64);
 }
 
+// Arch slots — matching wall_arch() profile + tolerance
+module arch_slot() {
+    tol = 0.3;
+    cube([3,8,10]);
+    // Rectangular base
+//    translate([-4 - tol, -1, -1])
+//        cube([8 + 2*tol, wall + 2, 5 + 1]);
+    // Semi-cylinder
+//    translate([0, -1, 5])
+//        rotate([-90, 0, 0])
+//            cylinder(d=8 + 2*tol, h=wall + 2, $fn=32);
+}
+
+// Nut boss for arch screw — extends inward from wall
+module arch_nut_boss() {
+    boss_len = 7;
+    difference() {
+        rotate([-90, 0, 0])
+            cylinder(d=10, h=boss_len + 1, $fn=32);
+        rotate([-90, 0, 0])
+            cylinder(d=m3_boss_inner_d, h=boss_len, $fn=32);
+    }
+}
+
 // Case screw holes
 module case_screw_holes() {
     for (pos = case_boss_positions) {
@@ -345,7 +369,15 @@ module case_screw_holes() {
 
 module cap() {
     difference() {
-        cap_plate();
+        union() {
+            cap_plate();
+            // Nut bosses for arch screws (front and back walls)
+            translate([14, wall, cap_h])
+                arch_nut_boss();
+            translate([14, outer_y - wall, cap_h])
+                mirror([0, 1, 0])
+                    arch_nut_boss();
+        }
 
         // --- Pockets (from TOP) ---
         spk_screw_head_pockets();   // speaker screw heads (2mm deep)
@@ -363,12 +395,29 @@ module cap() {
         fhdmi_cutout();
         audio_cutout();
         case_screw_holes();
+
+        // Arch slots (front and back walls)
+        tol = 0.1;
+        translate([9 - tol, 0, -1])
+            cube([10 + tol * 2, wall + 0.1, cap_h + 10]);
+                        
+        translate([9 - tol, outer_y - wall - 0.1, -1])
+        //    arch_slot();
+            cube([10 + tol * 2, wall + 0.1, cap_h + 10]);
+
         translate([6.9, 51, 3])
             cube([audio_cut_d+5, audio_cut_d + 1, 2]);
         translate([6.9 + audio_cut_d, 50 + audio_cut_d, 3])
             cube([audio_cut_d+5, audio_cut_d + 1, 2]);
         translate([6.7, 27, 3])
             cube([audio_cut_d+5, 32, 2]);        
+        translate([14, wall, cap_h])
+            rotate([-90, 0, 0])
+                cylinder(d=m3_boss_inner_d, h=7, $fn=32);
+        translate([14, outer_y - wall, cap_h])
+            mirror([0, 1, 0])
+                rotate([-90, 0, 0])
+                    cylinder(d=m3_boss_inner_d, h=7, $fn=32);
     }
 }
 
