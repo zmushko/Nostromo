@@ -39,7 +39,7 @@ function Invoke-Remote([string]$cmd) {
 
 if ($Pull) {
     Write-Host "== git pull on $target"
-    Invoke-Remote "cd $RemoteRepo && git checkout -q -- . && git clean -qfd && git pull -q --ff-only && git log --oneline -1"
+    Invoke-Remote "cd $RemoteRepo && git checkout -q -- . && git clean -qfd -e local.env -e logs -e history && git pull -q --ff-only && git log --oneline -1"
 } else {
     $tmp = Join-Path $env:TEMP ("nostromo-deploy-" + [guid]::NewGuid().ToString("N") + ".tgz")
     Write-Host "== packing $src"
