@@ -6,3 +6,4 @@ cookies.txt
 *.orig
 *_orig
 *_origin
+local.env

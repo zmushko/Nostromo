@@ -1,10 +1,17 @@
 #!/bin/bash
 # Nostromo Systems — startup script
-export ANTHROPIC_API_KEY="your-key-here"
+#
+# Device-specific values (API key, audio device) live in local.env next to
+# this script. That file is git-ignored; see local.env.example.
 export SDL_VIDEODRIVER=kmsdrm
 export SDL_AUDIODRIVER=alsa
 export AUDIODEV=plughw:2
 cd /home/pi/mother
+
+if [ -f ./local.env ]; then
+    # shellcheck disable=SC1091
+    . ./local.env
+fi
 
 mkdir -p logs
 
