@@ -64,6 +64,10 @@ class Screen:
         """Called when this screen loses focus."""
         self.active = False
 
+    def is_video_playing(self):
+        """Return True while full-screen video plays (keeps screensaver off)."""
+        return False
+
     def is_alive(self):
         """Return True if this screen needs update() when inactive.
 

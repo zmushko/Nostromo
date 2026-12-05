@@ -637,6 +637,9 @@ class MediaScreen(Screen):
             return False
         return True
 
+    def is_video_playing(self):
+        return bool(self.terminal and self.terminal.video_player.playing)
+
     def on_deactivate(self):
         super().on_deactivate()
         # Stop video decoding but keep audio playing

@@ -9,6 +9,7 @@ Screens:
     Ctrl+2  — MU-TH-UR 6000 (ship mainframe)
     Ctrl+3  — MEDIA (YouTube player)
     Ctrl+4  — CONFIG (system settings)
+    Ctrl+5  — CARTOONS (loops the videos in ~/Videos/loop)
     Ctrl+Q  — shutdown
 
 Remote API:
@@ -37,7 +38,7 @@ if not os.environ.get("ANTHROPIC_API_KEY"):
 from nostromo import app
 from nostromo.manager import ScreenManager
 
-from screens import claude, mother, ytplay, settings
+from screens import claude, mother, ytplay, settings, loopplay
 from api.server import RemoteAPI
 
 
@@ -51,6 +52,7 @@ def main():
     mgr.add("2", mother.create())
     mgr.add("3", ytplay.create())
     mgr.add("4", settings.create())
+    mgr.add("5", loopplay.create())
 
     # Force-init media screen so Remote API works from any screen
     media_screen = mgr.screens["3"]
@@ -72,7 +74,7 @@ def main():
     # Start with Claude
     mgr.set_active("1")
 
-    print("[nostromo] ready — Ctrl+1/2/3/4 switch, Ctrl+Q quit",
+    print("[nostromo] ready — Ctrl+1/2/3/4/5 switch, Ctrl+Q quit",
           file=sys.stderr)
 
     mgr.run()

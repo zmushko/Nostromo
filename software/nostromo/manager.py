@@ -166,9 +166,7 @@ class ScreenManager:
 
         # Check screensaver (skip when video is playing)
         active = self.active
-        video_playing = (active and hasattr(active, 'terminal')
-                         and hasattr(active.terminal, 'video_player')
-                         and active.terminal.video_player.playing)
+        video_playing = bool(active and active.is_video_playing())
 
         if not video_playing and self.screensaver.update():
             self.screensaver.render(surface)
