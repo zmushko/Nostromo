@@ -9,7 +9,8 @@
   touched.
 
   -Pull   Instead of copying the working tree, make the device's clone match
-          origin/main: discards device-side edits to tracked files, pulls,
+          origin/main: discards device-side edits to tracked files and
+          untracked non-ignored files (local.env, logs, history stay), pulls,
           restarts. Use after commit + push to leave the device clean.
 
 .EXAMPLE
@@ -38,7 +39,7 @@ function Invoke-Remote([string]$cmd) {
 
 if ($Pull) {
     Write-Host "== git pull on $target"
-    Invoke-Remote "cd $RemoteRepo && git checkout -q -- . && git pull -q --ff-only && git log --oneline -1"
+    Invoke-Remote "cd $RemoteRepo && git checkout -q -- . && git clean -qfd && git pull -q --ff-only && git log --oneline -1"
 } else {
     $tmp = Join-Path $env:TEMP ("nostromo-deploy-" + [guid]::NewGuid().ToString("N") + ".tgz")
     Write-Host "== packing $src"
