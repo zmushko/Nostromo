@@ -12,13 +12,15 @@ Screens:
     Ctrl+5  — CARTOONS (loops the videos in ~/Videos/loop)
     Ctrl+Q  — shutdown
 
-Remote API:
-    POST http://<host>:8080/play    {"url": "https://youtube.com/watch?v=..."}
-    POST http://<host>:8080/seek    {"seconds": 10}  (negative to rewind)
-    POST http://<host>:8080/volume  {"delta": 0.1}   (negative to lower)
-    POST http://<host>:8080/pause
-    GET  http://<host>:8080/ping
-    GET  http://<host>:8080/status
+Remote API (port 8080):
+    GET  /ping, /status, /screens, /loop
+    POST /play      {"url": "https://youtube.com/watch?v=..."}
+    POST /seek      {"seconds": 10}  (negative to rewind)
+    POST /volume    {"delta": 0.1}   (negative to lower)
+    POST /pause
+    POST /screen    {"key": "5"}     (switch screen, same as Ctrl+key)
+    POST /loop/play {"index": 3}     (start a CARTOONS playlist entry)
+    POST /loop/next, /loop/prev
 
 Usage:
     export ANTHROPIC_API_KEY="your-key"
@@ -54,20 +56,48 @@ def main():
     mgr.add("4", settings.create())
     mgr.add("5", loopplay.create())
 
-    # Force-init media screen so Remote API works from any screen
+    # Force-init media and loop screens so the Remote API works from any screen
     media_screen = mgr.screens["3"]
-    if not media_screen.initialized:
-        media_screen.init(renderer)
+    loop_screen = mgr.screens["5"]
+    for s in (media_screen, loop_screen):
+        if not s.initialized:
+            s.init(renderer)
 
     def _on_remote_play(vid, url):
-        mgr.screensaver.reset_timer()
         media_screen.terminal.queue_play(vid, url)
-        mgr.set_active("3")
+        mgr.post(lambda: mgr.set_active("3"))
+
+    def _active_player():
+        # Whatever is on screen is what the remote's transport keys control
+        if mgr.active_key == "5":
+            return loop_screen.video_player
+        return media_screen.terminal.video_player
+
+    def _switch_screen(key):
+        mgr.post(lambda: mgr.set_active(key))
+
+    def _loop_jump(index):
+        def run():
+            mgr.set_active("5")
+            loop_screen.jump(index)
+        mgr.post(run)
+
+    def _loop_step(step):
+        def run():
+            mgr.set_active("5")
+            loop_screen._skip(step)
+        mgr.post(run)
 
     api = RemoteAPI(
         port=8080,
         play_callback=_on_remote_play,
-        get_player=lambda: media_screen.terminal.video_player,
+        get_player=_active_player,
+        get_screens=lambda: (mgr.active_key,
+                             [(k, s.name) for k, s in mgr.screens.items()]),
+        switch_screen=_switch_screen,
+        loop=loop_screen,
+        loop_jump=_loop_jump,
+        loop_step=_loop_step,
     )
     api.start()
 

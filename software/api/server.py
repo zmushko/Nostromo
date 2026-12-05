@@ -38,6 +38,10 @@ class _Handler(BaseHTTPRequestHandler):
             "/seek": self._handle_seek,
             "/volume": self._handle_volume,
             "/pause": self._handle_pause,
+            "/screen": self._handle_screen,
+            "/loop/play": self._handle_loop_play,
+            "/loop/next": lambda: self._handle_loop_step(+1),
+            "/loop/prev": lambda: self._handle_loop_step(-1),
         }
         handler = routes.get(self.path)
         if handler:
@@ -50,6 +54,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._respond(200, {"status": "ok", "name": "NOSTROMO"})
         elif self.path == "/status":
             self._handle_status()
+        elif self.path == "/screens":
+            self._handle_screens()
+        elif self.path == "/loop":
+            self._handle_loop()
         else:
             self._respond(404, {"error": "not found"})
 
@@ -130,22 +138,112 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._respond(500, {"error": str(e)})
 
-    def _handle_status(self):
-        player = self._get_player()
-        if not player:
-            self._respond(200, {"playing": False})
+    # ── screens ──────────────────────────────────────────────────────
+
+    def _screens_info(self):
+        api = self.server.api
+        if not api.get_screens:
+            return None, []
+        return api.get_screens()
+
+    def _handle_screens(self):
+        active, screens = self._screens_info()
+        self._respond(200, {
+            "active": active,
+            "screens": [{"key": k, "name": n} for k, n in screens],
+        })
+
+    def _handle_screen(self):
+        data = self._read_json()
+        key = str(data.get("key", "")) if data else ""
+        _, screens = self._screens_info()
+        if key not in [k for k, _ in screens]:
+            self._respond(400, {"error": "unknown screen", "key": key})
+            return
+        api = self.server.api
+        if not api.switch_screen:
+            self._respond(503, {"error": "screen switching not available"})
+            return
+        api.switch_screen(key)
+        print(f"[api] switch screen: {key}", file=sys.stderr)
+        self._respond(200, {"status": "ok", "key": key})
+
+    # ── loop (CARTOONS) ──────────────────────────────────────────────
+
+    def _loop_state(self):
+        loop = self.server.api.loop
+        if loop is None:
+            return None
+        return {
+            "index": loop.index,
+            "name": loop.current_name,
+            "playing": bool(loop.is_video_playing()),
+            "count": len(loop.files),
+        }
+
+    def _handle_loop(self):
+        loop = self.server.api.loop
+        if loop is None:
+            self._respond(503, {"error": "loop screen not available"})
+            return
+        state = self._loop_state()
+        state["files"] = loop.playlist()
+        self._respond(200, state)
+
+    def _handle_loop_play(self):
+        api = self.server.api
+        data = self._read_json()
+        if api.loop is None or not api.loop_jump:
+            self._respond(503, {"error": "loop screen not available"})
             return
         try:
-            self._respond(200, {
-                "playing": player.playing,
-                "paused": player.paused if player.playing else False,
-                "position": round(player.position, 1) if player.playing else 0,
-                "duration": round(player.duration, 1) if player.playing else 0,
-                "volume": int(player.volume * 100),
-                "muted": player.muted,
-            })
-        except Exception:
-            self._respond(200, {"playing": False})
+            index = int(data["index"])
+        except (TypeError, KeyError, ValueError):
+            self._respond(400, {"error": "need integer 'index' field"})
+            return
+        if not api.loop.files or not 0 <= index < len(api.loop.files):
+            self._respond(400, {"error": "index out of range", "index": index})
+            return
+        api.loop_jump(index)
+        print(f"[api] loop play: {index}", file=sys.stderr)
+        self._respond(200, {"status": "queued", "index": index,
+                            "name": api.loop.playlist()[index]})
+
+    def _handle_loop_step(self, step):
+        api = self.server.api
+        if api.loop is None or not api.loop_step:
+            self._respond(503, {"error": "loop screen not available"})
+            return
+        if not api.loop.files:
+            self._respond(503, {"error": "no files"})
+            return
+        api.loop_step(step)
+        self._respond(200, {"status": "queued", "step": step})
+
+    # ── status ───────────────────────────────────────────────────────
+
+    def _handle_status(self):
+        active, screens = self._screens_info()
+        names = dict(screens)
+        out = {"playing": False,
+               "screen": active, "screen_name": names.get(active, "")}
+        loop = self._loop_state()
+        if loop is not None:
+            out["loop"] = loop
+        player = self._get_player()
+        if player:
+            try:
+                out.update({
+                    "playing": player.playing,
+                    "paused": player.paused if player.playing else False,
+                    "position": round(player.position, 1) if player.playing else 0,
+                    "duration": round(player.duration, 1) if player.playing else 0,
+                    "volume": int(player.volume * 100),
+                    "muted": player.muted,
+                })
+            except Exception:
+                pass
+        self._respond(200, out)
 
     def _respond(self, code, data):
         body = json.dumps(data).encode("utf-8")
@@ -164,10 +262,17 @@ class _Handler(BaseHTTPRequestHandler):
 class RemoteAPI:
     """HTTP API server running in a background thread."""
 
-    def __init__(self, port=8080, play_callback=None, get_player=None):
+    def __init__(self, port=8080, play_callback=None, get_player=None,
+                 get_screens=None, switch_screen=None,
+                 loop=None, loop_jump=None, loop_step=None):
         self.port = port
         self.play_callback = play_callback
         self.get_player = get_player
+        self.get_screens = get_screens      # () -> (active_key, [(key, name)])
+        self.switch_screen = switch_screen  # (key) -> None, queued to main thread
+        self.loop = loop                    # LoopScreen instance (read-only here)
+        self.loop_jump = loop_jump          # (index) -> None, queued
+        self.loop_step = loop_step          # (+1/-1) -> None, queued
         self._server = None
         self._thread = None
 

@@ -4,6 +4,7 @@ Manages multiple screens, handles switching, runs main loop.
 """
 
 import sys
+import queue
 import pygame
 from . import config as cfg
 from . import sound
@@ -29,7 +30,24 @@ class ScreenManager:
         self.menu_key = None     # slot key for menu screen
         self._running = False
         self._on_quit = None
+        self._commands = queue.Queue()
         self.screensaver = Screensaver(renderer)
+
+    def post(self, fn):
+        """Run fn() on the main loop thread (safe to call from any thread)."""
+        self._commands.put(fn)
+
+    def _run_commands(self):
+        while True:
+            try:
+                fn = self._commands.get_nowait()
+            except queue.Empty:
+                return
+            self.screensaver.reset_timer()
+            try:
+                fn()
+            except Exception as e:
+                print(f"[manager] command failed: {e}", file=sys.stderr)
 
     @property
     def active(self):
@@ -87,6 +105,7 @@ class ScreenManager:
         try:
             while self._running:
                 try:
+                    self._run_commands()
                     self._process_events()
                     self._update_all()
                     self._render()

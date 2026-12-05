@@ -55,6 +55,14 @@ class _HomePageState extends State<HomePage> {
   int _volume = 100;
   bool _muted = false;
 
+  // Screens and CARTOONS playlist
+  List<Map<String, String>> _screens = [];
+  String _activeScreen = '';
+  List<String> _loopFiles = [];
+  int _loopIndex = -1;
+  String _loopName = '';
+  static const _loopKey = '5';
+
   @override
   void initState() {
     super.initState();
@@ -105,6 +113,8 @@ class _HomePageState extends State<HomePage> {
           _status = 'LINK TO ${data['name'] ?? 'NOSTROMO'} ESTABLISHED';
         });
         _startPolling();
+        _fetchScreens();
+        _fetchLoop();
       } else {
         setState(() {
           _connected = false;
@@ -182,8 +192,50 @@ class _HomePageState extends State<HomePage> {
           _duration = (data['duration'] ?? 0).toDouble();
           _volume = data['volume'] ?? 100;
           _muted = data['muted'] ?? false;
+          _activeScreen = (data['screen'] ?? '').toString();
+          final loop = data['loop'];
+          if (loop is Map) {
+            _loopIndex = (loop['index'] ?? -1) as int;
+            _loopName = (loop['name'] ?? '').toString();
+            if ((loop['count'] ?? 0) != _loopFiles.length) _fetchLoop();
+          }
         });
       }
+    } catch (_) {}
+  }
+
+  Future<void> _fetchScreens() async {
+    try {
+      final resp = await http
+          .get(Uri.parse('$_baseUrl/screens'))
+          .timeout(const Duration(seconds: 3));
+      if (resp.statusCode != 200) return;
+      final data = jsonDecode(resp.body);
+      final list = (data['screens'] as List? ?? [])
+          .map((s) => {
+                'key': s['key'].toString(),
+                'name': s['name'].toString(),
+              })
+          .toList();
+      setState(() {
+        _screens = list;
+        _activeScreen = (data['active'] ?? '').toString();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _fetchLoop() async {
+    try {
+      final resp = await http
+          .get(Uri.parse('$_baseUrl/loop'))
+          .timeout(const Duration(seconds: 3));
+      if (resp.statusCode != 200) return;
+      final data = jsonDecode(resp.body);
+      setState(() {
+        _loopFiles = List<String>.from(data['files'] ?? []);
+        _loopIndex = (data['index'] ?? -1) as int;
+        _loopName = (data['name'] ?? '').toString();
+      });
     } catch (_) {}
   }
 
@@ -205,6 +257,10 @@ class _HomePageState extends State<HomePage> {
   void _seek(double seconds) => _postCommand('/seek', {'seconds': seconds});
   void _volumeChange(double delta) => _postCommand('/volume', {'delta': delta});
   void _togglePause() => _postCommand('/pause', {});
+  void _switchScreen(String key) => _postCommand('/screen', {'key': key});
+  void _loopPlay(int index) => _postCommand('/loop/play', {'index': index});
+  void _loopStep(int step) =>
+      _postCommand(step > 0 ? '/loop/next' : '/loop/prev', {});
 
   String _fmtTime(double seconds) {
     final m = seconds ~/ 60;
@@ -259,6 +315,53 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _screenBtn(String key, String name) {
+    final active = key == _activeScreen;
+    return OutlinedButton(
+      onPressed: () => _switchScreen(key),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: active ? Colors.black : _green,
+        backgroundColor: active ? _green : Colors.transparent,
+        side: BorderSide(color: active ? _green : _dim),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: const RoundedRectangleBorder(),
+      ),
+      child: Text('$key:$name',
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+    );
+  }
+
+  Widget _cartoonList() {
+    // Playlist order is shuffled on the device; show it alphabetically.
+    final order = List<int>.generate(_loopFiles.length, (i) => i)
+      ..sort((a, b) => _loopFiles[a].compareTo(_loopFiles[b]));
+    return Container(
+      decoration: BoxDecoration(border: Border.all(color: _dim)),
+      child: ListView.builder(
+        itemCount: order.length,
+        itemBuilder: (context, row) {
+          final i = order[row];
+          final current = i == _loopIndex;
+          return InkWell(
+            onTap: () => _loopPlay(i),
+            child: Container(
+              color: current ? _dim.withAlpha(90) : Colors.transparent,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                (current ? '> ' : '  ') + _loopFiles[i],
+                style: TextStyle(
+                  color: current ? _green : _dim,
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   // ─── Build ─────────────────────────────────────────────────
 
   @override
@@ -286,7 +389,7 @@ class _HomePageState extends State<HomePage> {
                 'WEYLAND-YUTANI CORP.',
                 style: TextStyle(color: _dim, fontSize: 12, fontFamily: 'monospace'),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 24),
 
               // Host input
               const Text(
@@ -333,7 +436,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
 
-              const SizedBox(height: 40),
+              const SizedBox(height: 24),
 
               // Status
               Container(
@@ -378,7 +481,39 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 16),
+
+              // Screen selector (same as Ctrl+1..5 on the device)
+              if (_connected && _screens.isNotEmpty) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final s in _screens) _screenBtn(s['key']!, s['name']!),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // CARTOONS: current title, prev / next
+              if (_connected && _activeScreen == _loopKey) ...[
+                Row(
+                  children: [
+                    _controlBtn(Icons.skip_previous, () => _loopStep(-1), size: 28),
+                    Expanded(
+                      child: Text(
+                        _loopName.isEmpty ? '...' : _loopName,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: _green, fontSize: 13, fontFamily: 'monospace'),
+                      ),
+                    ),
+                    _controlBtn(Icons.skip_next, () => _loopStep(1), size: 28),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
 
               // Remote control
               if (_connected && _playing) ...[
@@ -430,15 +565,18 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
 
-              const Spacer(),
-
-              // Instructions
-              Text(
-                _connected && _playing
-                    ? 'NOW PLAYING ON NOSTROMO'
-                    : 'SHARE A YOUTUBE VIDEO FROM THE\nYOUTUBE APP TO SEND IT TO NOSTROMO.',
-                style: const TextStyle(color: _dim, fontSize: 12, fontFamily: 'monospace'),
-              ),
+              if (_connected && _activeScreen == _loopKey && _loopFiles.isNotEmpty)
+                Expanded(child: _cartoonList())
+              else ...[
+                const Spacer(),
+                // Instructions
+                Text(
+                  _connected && _playing
+                      ? 'NOW PLAYING ON NOSTROMO'
+                      : 'SHARE A YOUTUBE VIDEO FROM THE\nYOUTUBE APP TO SEND IT TO NOSTROMO.',
+                  style: const TextStyle(color: _dim, fontSize: 12, fontFamily: 'monospace'),
+                ),
+              ],
               const SizedBox(height: 20),
             ],
           ),

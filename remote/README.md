@@ -30,6 +30,8 @@ Transfer it to your phone and install (enable "Install from unknown sources" if 
 2. **Share a YouTube video** from the YouTube app — choose "Nostromo Remote" in the share menu
 3. The video starts playing on Nostromo automatically
 4. Use the on-screen controls for **seek** (-10s / +10s), **pause/play**, and **volume**
+5. The screen buttons switch Nostromo between CLAUDE / MOTHER / MEDIA / CONFIG / CARTOONS, like Ctrl+1..5
+6. On CARTOONS the app shows the current title, previous/next, and the full list — tap a cartoon to play it
 
 ## API endpoints (server side)
 
@@ -43,6 +45,15 @@ The app communicates with the Nostromo HTTP API on port 8080:
 | POST   | /seek     | `{"seconds": 10}`       | Seek (negative = back) |
 | POST   | /volume   | `{"delta": 0.1}`        | Volume (negative = down) |
 | POST   | /pause    | `{}`                    | Toggle pause           |
+| GET    | /screens  | —                       | Screen list + active   |
+| POST   | /screen   | `{"key": "5"}`          | Switch screen (Ctrl+key) |
+| GET    | /loop     | —                       | CARTOONS playlist + current |
+| POST   | /loop/play | `{"index": 3}`         | Play a playlist entry  |
+| POST   | /loop/next, /loop/prev | `{}`       | Next / previous cartoon |
+
+`/seek`, `/pause` and `/volume` act on whatever is on screen: the YouTube
+player or the CARTOONS loop. `/status` reports `screen`, `screen_name` and,
+when the loop exists, `loop: {index, name, playing, count}`.
 
 The server code lives in `software/api/server.py`.
 

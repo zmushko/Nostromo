@@ -107,6 +107,22 @@ class LoopScreen(Screen):
         self._halted = False
         self._play(self.index + step)
 
+    def jump(self, index):
+        """Start the file at playlist position `index` (main thread only)."""
+        self._failures = 0
+        self._halted = False
+        self._play(index)
+
+    def playlist(self):
+        """Playlist as the API reports it: names in playback order."""
+        return [os.path.splitext(os.path.basename(p))[0] for p in self.files]
+
+    @property
+    def current_name(self):
+        if not self.files:
+            return ""
+        return os.path.splitext(os.path.basename(self.files[self.index]))[0]
+
     # ── per-frame ─────────────────────────────────────────────────────────
 
     def update(self):
