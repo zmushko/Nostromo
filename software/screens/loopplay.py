@@ -1,12 +1,15 @@
 """
 NOSTROMO Loop screen.
-Plays every video file found in a folder, in name order, forever.
-Playback runs only while this screen is active: switching away stops it,
-switching back resumes with the file that was playing.
+Plays every video file found in a folder, forever.
+The playlist is shuffled once per application start (set
+NOSTROMO_LOOP_SHUFFLE=0 for name order), so power-on never begins with
+the same file. Playback runs only while this screen is active: switching
+away stops it, switching back resumes with the file that was playing.
 """
 
 import os
 import sys
+import random
 import pygame
 
 from nostromo.screen import Screen
@@ -18,8 +21,8 @@ from screens.ytplay import VideoPlayer, OSD_BG, OSD_TEXT, OSD_DIM
 LOOP_DIR = os.environ.get("NOSTROMO_LOOP_DIR",
                           os.path.expanduser("~/Videos/loop"))
 LOOP_NAME = os.environ.get("NOSTROMO_LOOP_NAME", "CARTOONS")
+LOOP_SHUFFLE = os.environ.get("NOSTROMO_LOOP_SHUFFLE", "1") != "0"
 VIDEO_EXTS = (".mp4", ".m4v", ".mkv", ".mov", ".webm", ".avi", ".mpg", ".vob")
-STATE_FILE = ".position"        # remembers which file to resume with
 TITLE_MS = 4000                 # how long the file name stays on screen
 GAP_MS = 400                    # pause between files (lets the mixer settle)
 
@@ -43,7 +46,6 @@ class LoopScreen(Screen):
         super().init(renderer)
         self.video_player = VideoPlayer(cfg.SCREEN_W, cfg.SCREEN_H)
         self._scan()
-        self._load_position()
 
     def on_activate(self):
         super().on_activate()
@@ -80,27 +82,13 @@ class LoopScreen(Screen):
                            and not n.startswith("."))
         except OSError:
             names = []
+        if LOOP_SHUFFLE:
+            random.shuffle(names)
         self.files = [os.path.join(LOOP_DIR, n) for n in names]
         if self.files:
             self.index %= len(self.files)
-        print(f"[loop] {len(self.files)} file(s) in {LOOP_DIR}", file=sys.stderr)
-
-    def _load_position(self):
-        try:
-            with open(os.path.join(LOOP_DIR, STATE_FILE)) as f:
-                name = f.read().strip()
-            names = [os.path.basename(p) for p in self.files]
-            if name in names:
-                self.index = names.index(name)
-        except OSError:
-            pass
-
-    def _save_position(self):
-        try:
-            with open(os.path.join(LOOP_DIR, STATE_FILE), "w") as f:
-                f.write(os.path.basename(self.files[self.index]) + "\n")
-        except OSError:
-            pass
+        print(f"[loop] {len(self.files)} file(s) in {LOOP_DIR}"
+              f"{' (shuffled)' if LOOP_SHUFFLE else ''}", file=sys.stderr)
 
     def _play(self, index):
         if not self.files:
@@ -111,9 +99,7 @@ class LoopScreen(Screen):
         self.video_player.start([path])
         self._title_until = pygame.time.get_ticks() + TITLE_MS
         self._next_at = 0
-        if self.video_player.playing:
-            self._save_position()
-        else:
+        if not self.video_player.playing:
             self._failures += 1
 
     def _skip(self, step):
