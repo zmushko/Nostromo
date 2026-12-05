@@ -240,6 +240,18 @@ class VideoPlayer:
                 break
 
             if val == 'eof':
+                # ffpyplayer signals 'eof' as soon as ANY of the streams ends.
+                # With DASH/YouTube, video and audio come from separate URLs and
+                # almost never have identical durations (boundary set by GOP /
+                # audio frame size). If we know the total duration and we still
+                # have >1s of timeline left, this EOF is from the shorter stream
+                # (usually video). Wait the remaining seconds so audio drains.
+                # Note: self.position no longer advances after video EOF, so we
+                # use a wall-clock deadline rather than spinning on position.
+                if self.duration > 0 and self.position < self.duration - 1.0:
+                    deadline = time.monotonic() + (self.duration - self.position) + 0.5
+                    while self.playing and time.monotonic() < deadline:
+                        time.sleep(0.05)
                 self.playing = False
                 break
 
