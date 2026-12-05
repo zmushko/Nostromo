@@ -28,10 +28,14 @@ COOKIES_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "cookies.txt"
 )
 
+# Merged audio+video streams only. ffpyplayer cannot take a separate audio
+# URL (there is no 'audio_file' option; it is silently ignored), so a
+# "bv+ba" fallback would play silent video. If YouTube offers no merged
+# format, yt-dlp usually lacks a JS runtime: see ~/.config/yt-dlp/config.
 YT_FORMAT = (
-    "b[vcodec~='^(avc|h264)'][height<=480]/b/"
-    "bv[vcodec~='^(avc|h264)'][height<=480]+ba/"
-    "bv[vcodec~='^(avc|h264)']+ba"
+    "b[vcodec~='^(avc|h264)'][height<=480]/"
+    "b[height<=480]/"
+    "b"
 )
 
 BOOT_LINES = [
@@ -125,6 +129,9 @@ def yt_get_stream_url(video_id):
         if result.returncode != 0:
             return None, (result.stderr or "format not available").strip()[-200:]
         urls = [u for u in result.stdout.strip().split("\n") if u]
+        if len(urls) != 1:
+            return None, (f"expected one merged stream, got {len(urls)} "
+                          "(yt-dlp JS runtime missing?)")
         return urls, None
     except (subprocess.TimeoutExpired, FileNotFoundError) as e:
         return None, str(e)
@@ -199,12 +206,6 @@ class VideoPlayer:
             'volume': self.volume if not self.muted else 0.0,
             'out_fmt': 'rgb24',
         }
-
-        if len(stream_urls) > 1:
-            ff_opts['audio_file'] = stream_urls[1]
-            print(f"[player] separate audio stream", file=sys.stderr)
-        else:
-            print(f"[player] merged audio+video stream", file=sys.stderr)
 
         try:
             if pygame.mixer.get_init():
