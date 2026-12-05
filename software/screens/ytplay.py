@@ -99,7 +99,7 @@ def yt_search(query, max_results=MAX_RESULTS):
                     "id": data.get("id", ""),
                     "duration": _fmt_duration(data.get("duration")),
                     "channel": data.get("channel", data.get("uploader", "")),
-                    "duration_sec": data.get("duration", 0),
+                    "duration_sec": data.get("duration") or 0,
                 })
             except json.JSONDecodeError:
                 continue
@@ -187,7 +187,7 @@ class VideoPlayer:
         if self.playing or self.player:
             self.stop()
 
-        self.duration = duration_sec
+        self.duration = duration_sec or 0
         self.error = None
         self.paused = False
         self._current_surface = None
