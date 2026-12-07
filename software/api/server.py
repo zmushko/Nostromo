@@ -14,6 +14,7 @@ import time
 import json
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
 
 
 def extract_video_id(text):
@@ -61,6 +62,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._handle_screens()
         elif self.path == "/loop":
             self._handle_loop()
+        elif self.path.startswith("/text"):
+            self._handle_text()
         else:
             self._respond(404, {"error": "not found"})
 
@@ -199,6 +202,27 @@ class _Handler(BaseHTTPRequestHandler):
               f"{time.strftime('%H:%M:%S')})", file=sys.stderr)
         self._respond(200, {"status": "queued", "key": key, "text": text})
 
+    def _handle_text(self):
+        """GET /text?key=1&tail=200 -> what a text screen currently shows."""
+        api = self.server.api
+        qs = parse_qs(urlparse(self.path).query)
+        active, screens = self._screens_info()
+        key = (qs.get("key") or [active or ""])[0]
+        try:
+            tail = max(1, min(1000, int((qs.get("tail") or ["200"])[0])))
+        except ValueError:
+            tail = 200
+        if key not in [k for k, _ in screens]:
+            self._respond(400, {"error": "unknown screen", "key": key})
+            return
+        lines = api.get_text(key) if api.get_text else None
+        if lines is None:
+            self._respond(200, {"key": key, "text": False, "lines": [],
+                                "total": 0})
+            return
+        self._respond(200, {"key": key, "text": True,
+                            "lines": lines[-tail:], "total": len(lines)})
+
     def _handle_voice(self):
         """Speech output: {"enabled": true/false} toggles, {"stop": true} cuts."""
         v = self.server.api.voice
@@ -320,7 +344,7 @@ class RemoteAPI:
     def __init__(self, port=8080, play_callback=None, get_player=None,
                  get_screens=None, switch_screen=None,
                  loop=None, loop_jump=None, loop_step=None, say=None,
-                 voice=None):
+                 voice=None, get_text=None):
         self.port = port
         self.play_callback = play_callback
         self.get_player = get_player
@@ -331,6 +355,7 @@ class RemoteAPI:
         self.loop_step = loop_step          # (+1/-1) -> None, queued
         self.say = say                      # (key, text) -> bool, queued
         self.voice = voice                  # nostromo.voice.Voice or None
+        self.get_text = get_text            # (key) -> list[str] | None
         self._server = None
         self._thread = None
 

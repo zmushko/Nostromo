@@ -59,7 +59,12 @@ class CRTRenderer:
             for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                 self.glow_surface.blit(glow_surf, (x + dx, y + dy))
 
-        char_surf = self.font.render(char, True, color)
+        try:
+            char_surf = self.font.render(char, True, color)
+        except pygame.error:
+            # Zero-width glyphs (U+FE0F, U+200D ...) raise here; one bad
+            # character must not take the whole frame down.
+            return
         screen.blit(char_surf, (x, y))
 
     def render_text_line(self, text, row, color=None):

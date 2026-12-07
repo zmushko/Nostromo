@@ -11,6 +11,8 @@ import pygame
 from nostromo.screen import Screen
 from nostromo.terminal import BaseTerminal
 from nostromo import config as cfg
+from nostromo import prefs
+from nostromo.voice import voice
 
 
 BOOT_LINES = [
@@ -186,6 +188,8 @@ class SettingsTerminal(BaseTerminal):
     STATE_BT_SCAN = "bt_scan"
     STATE_VIDEO = "video"
     STATE_SCREENSAVER = "screensaver"
+    STATE_VOICE = "voice"
+    STATE_VOICE_VOLUME = "voice_volume"
 
     def __init__(self, renderer):
         super().__init__(renderer, boot_lines=BOOT_LINES, prompt="CMD> ")
@@ -209,6 +213,7 @@ class SettingsTerminal(BaseTerminal):
         self.add_line("  |  3. BLUETOOTH                |")
         self.add_line("  |  4. VIDEO                    |")
         self.add_line("  |  5. SCREENSAVER              |")
+        self.add_line("  |  6. VOICE                    |")
         self.add_line("  |                              |")
         self.add_line("  |  0. REFRESH                  |")
         self.add_line("  +------------------------------+")
@@ -264,6 +269,10 @@ class SettingsTerminal(BaseTerminal):
             self._handle_screensaver(q)
         elif self.state == "screensaver_timeout":
             self._handle_screensaver_timeout(q)
+        elif self.state == self.STATE_VOICE:
+            self._handle_voice(q)
+        elif self.state == self.STATE_VOICE_VOLUME:
+            self._handle_voice_volume(q)
         elif self.state == self.STATE_SYSINFO:
             self._show_main_menu()
 
@@ -278,6 +287,8 @@ class SettingsTerminal(BaseTerminal):
             self._show_video_menu()
         elif q == "5":
             self._show_screensaver_menu()
+        elif q == "6":
+            self._show_voice_menu()
         elif q == "0":
             self._show_main_menu()
         else:
@@ -396,11 +407,11 @@ class SettingsTerminal(BaseTerminal):
 
     def _handle_video(self, q):
         if q == "1":
-            cfg.VIDEO_SCALE = "fill"
+            prefs.set("video_scale", "fill")
             self.add_line("  SCALE MODE: FILL")
             self.add_line("")
         elif q == "2":
-            cfg.VIDEO_SCALE = "fit"
+            prefs.set("video_scale", "fit")
             self.add_line("  SCALE MODE: FIT")
             self.add_line("")
         elif q == "0":
@@ -435,7 +446,7 @@ class SettingsTerminal(BaseTerminal):
     def _handle_screensaver(self, q):
         modes = {"1": "logo", "2": "matrix", "3": "status", "4": "dvd", "5": "crab", "6": "off"}
         if q in modes:
-            cfg.SCREENSAVER_MODE = modes[q]
+            prefs.set("screensaver_mode", modes[q])
             self.add_line(f"  SCREENSAVER: {modes[q].upper()}")
             self.add_line("")
         elif q == "T":
@@ -451,7 +462,7 @@ class SettingsTerminal(BaseTerminal):
 
     def _handle_screensaver_timeout(self, q):
         if q.isdigit() and int(q) > 0:
-            cfg.SCREENSAVER_TIMEOUT = int(q)
+            prefs.set("screensaver_timeout", int(q))
             self.add_line(f"  TIMEOUT: {q} SECONDS")
             self.add_line("")
             self._show_screensaver_menu()
@@ -459,6 +470,78 @@ class SettingsTerminal(BaseTerminal):
             self.add_line("  INVALID VALUE")
             self.add_line("")
             self._show_screensaver_menu()
+
+    # ── voice ────────────────────────────────────────────────────────
+
+    VOICES_RU = {"1": "ru_RU-irina-medium", "2": "ru_RU-denis-medium"}
+
+    def _show_voice_menu(self):
+        self.state = self.STATE_VOICE
+        state = "ON" if voice.enabled else "OFF"
+        if not voice.available:
+            state += " (NO MODELS)"
+        current = voice.voice_ru.split("-")[1].upper() if "-" in voice.voice_ru \
+            else voice.voice_ru.upper()
+        vol = f"{int(round(voice.volume * 100))}%"
+        self.add_line("  +------------------------------+")
+        self.add_line("  |   VOICE OUTPUT               |")
+        self.add_line("  +------------------------------+")
+        self.add_line(f"  |  SPEECH: {state:<20s}|")
+        self.add_line(f"  |  VOLUME: {vol:<20s}|")
+        self.add_line(f"  |  RUSSIAN VOICE: {current:<13s}|")
+        self.add_line("  |                              |")
+        self.add_line("  |  1. SPEECH ON                |")
+        self.add_line("  |  2. SPEECH OFF               |")
+        self.add_line("  |  3. VOICE: IRINA             |")
+        self.add_line("  |  4. VOICE: DENIS             |")
+        self.add_line("  |  V. SET VOLUME (0-100)       |")
+        self.add_line("  |  T. TEST                     |")
+        self.add_line("  |                              |")
+        self.add_line("  |  0. BACK                     |")
+        self.add_line("  +------------------------------+")
+        self.add_line("")
+
+    def _handle_voice(self, q):
+        if q == "1":
+            prefs.set("voice_enabled", True)
+            self.add_line("  SPEECH: ON")
+            self.add_line("")
+        elif q == "2":
+            prefs.set("voice_enabled", False)
+            self.add_line("  SPEECH: OFF")
+            self.add_line("")
+        elif q == "3":
+            prefs.set("voice_ru", self.VOICES_RU["1"])
+            self.add_line("  RUSSIAN VOICE: IRINA")
+            self.add_line("")
+        elif q == "4":
+            prefs.set("voice_ru", self.VOICES_RU["2"])
+            self.add_line("  RUSSIAN VOICE: DENIS")
+            self.add_line("")
+        elif q == "V":
+            self.add_line("  ENTER VOLUME 0-100:")
+            self.add_line("")
+            self.state = self.STATE_VOICE_VOLUME
+        elif q == "T":
+            voice.speak("Проверка голосового канала. Системы в норме.")
+            self.add_line("  TEST PHRASE QUEUED")
+            self.add_line("")
+        elif q == "0":
+            self._show_main_menu()
+            return
+        else:
+            self.add_line("  INVALID OPTION")
+            self.add_line("")
+
+    def _handle_voice_volume(self, q):
+        if q.isdigit() and 0 <= int(q) <= 100:
+            prefs.set("voice_volume", int(q) / 100)
+            self.add_line(f"  VOLUME: {q}%")
+            self.add_line("")
+        else:
+            self.add_line("  INVALID VALUE")
+            self.add_line("")
+        self._show_voice_menu()
 
     def _start_worker(self, task_name, func):
         self.set_busy(True)
@@ -540,6 +623,9 @@ class SettingsScreen(Screen):
     def __init__(self):
         super().__init__("CONFIG", "C-4")
         self.terminal = None
+
+    def text_lines(self):
+        return self.terminal.lines if self.terminal else None
 
     def init(self, renderer):
         super().init(renderer)

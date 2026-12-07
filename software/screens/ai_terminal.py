@@ -246,6 +246,15 @@ class AITerminalScreen(Screen):
         self._pending_say = text
         return True
 
+    def text_lines(self):
+        t = self.terminal
+        if t is None:
+            return None
+        lines = list(t.lines)
+        if t._partial_line:
+            lines.append(t._partial_line)
+        return lines
+
     def _flush_say(self):
         if self._pending_say and self.terminal and self.terminal.accepts_input:
             text, self._pending_say = self._pending_say, None

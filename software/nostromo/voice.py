@@ -65,6 +65,9 @@ class Voice:
 
     def __init__(self):
         self.enabled = _ENABLED_DEFAULT
+        self.volume = _VOLUME            # 0..1, applied at playback
+        self.voice_ru = _VOICE_RU        # model name, see set_ru_voice()
+        self.voice_en = _VOICE_EN
         self._queue = queue.Queue()
         self._generation = 0          # bumped by stop(); stale items are dropped
         self._lock = threading.Lock()
@@ -118,6 +121,27 @@ class Voice:
             self.stop()
         return self.enabled
 
+    def set_volume(self, value):
+        self.volume = min(1.0, max(0.0, float(value)))
+        return self.volume
+
+    def set_ru_voice(self, name):
+        """Switch the Russian model (e.g. ru_RU-irina-medium); loads lazily."""
+        if name != self.voice_ru:
+            self.stop()
+            self.voice_ru = name
+            self._voices.pop("ru", None)
+            self._available = None
+        return self.voice_ru
+
+    def available_voices(self):
+        """Model names present in the voice directory."""
+        try:
+            return sorted(f[:-5] for f in os.listdir(_VOICE_DIR)
+                          if f.endswith(".onnx"))
+        except OSError:
+            return []
+
     # ── internals ─────────────────────────────────────────────────────
 
     def _probe(self):
@@ -126,7 +150,7 @@ class Voice:
         except Exception as e:
             print(f"[voice] piper not available: {e}", file=sys.stderr)
             return False
-        found = [n for n in (_VOICE_RU, _VOICE_EN)
+        found = [n for n in (self.voice_ru, self.voice_en)
                  if os.path.exists(os.path.join(_VOICE_DIR, n + ".onnx"))]
         if not found:
             print(f"[voice] no voice models in {_VOICE_DIR}", file=sys.stderr)
@@ -143,7 +167,7 @@ class Voice:
     def _load(self, lang):
         if lang in self._voices:
             return self._voices[lang]
-        name = _VOICE_RU if lang == "ru" else _VOICE_EN
+        name = self.voice_ru if lang == "ru" else self.voice_en
         path = os.path.join(_VOICE_DIR, name + ".onnx")
         voice = None
         if os.path.exists(path):
@@ -190,7 +214,7 @@ class Voice:
         ch, rate, nch = self._channel()
         if ch is None or gen != self._generation:
             return
-        pcm = _to_mixer(np.concatenate(chunks), rate, nch)
+        pcm = _to_mixer(np.concatenate(chunks), rate, nch, self.volume)
         snd = pygame.mixer.Sound(buffer=pcm.tobytes())
         print(f"[voice] {lang} {len(pcm) / (rate * nch):.1f}s: {spoken[:50]}",
               file=sys.stderr)
@@ -248,12 +272,12 @@ def _prepare(text, lang):
     return t.lower() if lang == "en" else t
 
 
-def _to_mixer(x, rate, nch):
+def _to_mixer(x, rate, nch, volume=1.0):
     """Resample 22050 mono piper output to the mixer format, int16 frames.
     The voice is left as piper made it; only the gain is applied."""
     n = int(len(x) * rate / SAMPLE_RATE)
     x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x)
-    x = x.astype(np.float32) * _VOLUME
+    x = x.astype(np.float32) * volume
     # A short silent tail so the utterance doesn't stop dead.
     x = np.concatenate([x, np.zeros(int(rate * 0.15), np.float32)])
     x = np.clip(x, -1.0, 1.0)

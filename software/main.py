@@ -13,7 +13,7 @@ Screens:
     Ctrl+Q  — shutdown
 
 Remote API (port 8080):
-    GET  /ping, /status, /screens, /loop
+    GET  /ping, /status, /screens, /loop, /text?key=1&tail=200
     POST /play      {"url": "https://youtube.com/watch?v=..."}
     POST /seek      {"seconds": 10}  (negative to rewind)
     POST /volume    {"delta": 0.1}   (negative to lower)
@@ -45,9 +45,11 @@ from nostromo.manager import ScreenManager
 from screens import claude, mother, ytplay, settings, loopplay
 from api.server import RemoteAPI
 from nostromo.voice import voice
+from nostromo import prefs
 
 
 def main():
+    prefs.load()        # screensaver / video / voice choices from last run
     screen, renderer, clock = app.init_display("NOSTROMO SYSTEMS")
 
     mgr = ScreenManager(renderer, clock)
@@ -96,6 +98,12 @@ def main():
         mgr.post(run)
         return True
 
+    def _get_text(key):
+        screen = mgr.screens.get(key)
+        if screen is None or not screen.initialized:
+            return None
+        return screen.text_lines()
+
     def _loop_step(step):
         def run():
             mgr.set_active("5")
@@ -114,6 +122,7 @@ def main():
         loop_step=_loop_step,
         say=_say,
         voice=voice,
+        get_text=_get_text,
     )
     api.start()
 

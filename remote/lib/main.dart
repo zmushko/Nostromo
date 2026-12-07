@@ -43,6 +43,9 @@ class _HomePageState extends State<HomePage> {
   bool _connected = false;
   StreamSubscription? _shareSub;
   Timer? _pollTimer;
+  List<String> _mirror = [];      // text of the active text screen
+  String _mirrorKey = '';
+  static const _mirrorScreens = {'1', '2', '3', '4'};
   static const _port = 8080;
   static const _prefKey = 'nostromo_host';
   static const _green = Color(0xFF33FF00);
@@ -72,7 +75,7 @@ class _HomePageState extends State<HomePage> {
   bool _utteranceTaken = false;   // one final result per listen session
   String _lastVoiceText = '';
   DateTime _lastVoiceAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const _appVersion = 'v1.0.3';
+  static const _appVersion = 'v1.1.0';
   bool? _speechOn;            // null = device has no voice output
   bool _speaking = false;
   String _voiceNote = '';
@@ -184,7 +187,10 @@ class _HomePageState extends State<HomePage> {
 
   void _startPolling() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _fetchStatus());
+    _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _fetchStatus();
+      _fetchMirror();
+    });
   }
 
   Future<void> _fetchStatus() async {
@@ -221,6 +227,48 @@ class _HomePageState extends State<HomePage> {
         });
       }
     } catch (_) {}
+  }
+
+  Future<void> _fetchMirror() async {
+    if (!_mirrorScreens.contains(_activeScreen)) {
+      if (_mirror.isNotEmpty) setState(() => _mirror = []);
+      return;
+    }
+    final key = _activeScreen;
+    try {
+      final resp = await http
+          .get(Uri.parse('$_baseUrl/text?key=$key&tail=150'))
+          .timeout(const Duration(seconds: 2));
+      if (resp.statusCode == 200 && mounted) {
+        final data = jsonDecode(resp.body);
+        final lines = (data['lines'] as List? ?? const []).cast<String>();
+        setState(() {
+          _mirror = lines;
+          _mirrorKey = key;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Widget _mirrorView() {
+    // Newest line at the bottom; reverse list keeps it in view while the
+    // device prints, and still lets the user scroll back up.
+    return Container(
+      decoration: BoxDecoration(border: Border.all(color: _dim)),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: ListView.builder(
+        reverse: true,
+        itemCount: _mirror.length,
+        itemBuilder: (context, i) {
+          final line = _mirror[_mirror.length - 1 - i];
+          return Text(
+            line.isEmpty ? ' ' : line,
+            style: const TextStyle(
+                color: _green, fontFamily: 'monospace', fontSize: 11, height: 1.25),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _fetchScreens() async {
@@ -580,7 +628,7 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 20),
+              const SizedBox(height: 8),
               // Title
               const Text(
                 'NOSTROMO REMOTE $_appVersion',
@@ -596,7 +644,7 @@ class _HomePageState extends State<HomePage> {
                 'WEYLAND-YUTANI CORP.',
                 style: TextStyle(color: _dim, fontSize: 12, fontFamily: 'monospace'),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
 
               // Host input
               const Text(
@@ -643,7 +691,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
 
               // Status
               Container(
@@ -663,12 +711,16 @@ class _HomePageState extends State<HomePage> {
                           size: 16,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          _status,
-                          style: TextStyle(
-                            color: _connected ? _green : _dim,
-                            fontFamily: 'monospace',
-                            fontSize: 14,
+                        Expanded(
+                          child: Text(
+                            _status,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _connected ? _green : _dim,
+                              fontFamily: 'monospace',
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ],
@@ -832,6 +884,11 @@ class _HomePageState extends State<HomePage> {
 
               if (_connected && _activeScreen == _loopKey && _loopFiles.isNotEmpty)
                 Expanded(child: _cartoonList())
+              else if (_connected &&
+                  _mirrorScreens.contains(_activeScreen) &&
+                  _mirrorKey == _activeScreen &&
+                  !_playing)
+                Expanded(child: _mirrorView())
               else ...[
                 const Spacer(),
                 // Instructions

@@ -80,6 +80,11 @@ class Screen:
         previous answer printed). Main thread only."""
         return False
 
+    def text_lines(self):
+        """Lines currently shown by a text screen (for the remote's mirror),
+        or None for screens without a text terminal.  Any thread."""
+        return None
+
     def is_alive(self):
         """Return True if this screen needs update() when inactive.
 

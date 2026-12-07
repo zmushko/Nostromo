@@ -6,6 +6,8 @@ Subclass or compose to build applications.
 """
 
 import os
+import unicodedata
+
 import pygame
 from . import config as cfg
 from .crt import CRTRenderer
@@ -14,6 +16,15 @@ from .keyboard import KeyboardLayout
 
 HISTORY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "history")
 HISTORY_MAX = 100
+
+
+def clean_text(text):
+    """Drop characters the terminal cannot show: zero-width format marks and
+    combining accents (emoji variation selectors, joiners, soft hyphens).
+    They render as nothing or make pygame raise 'Text has zero width'."""
+    return "".join(ch for ch in text
+                   if unicodedata.category(ch) not in ("Cf", "Mn", "Me")
+                   or ch in "\t")
 
 
 class BaseTerminal:
@@ -92,6 +103,7 @@ class BaseTerminal:
 
     def add_line(self, text):
         """Add a line to scrollback, with word-wrapping."""
+        text = clean_text(text)
         while len(text) > cfg.COLS:
             wrap = text[:cfg.COLS].rfind(' ')
             if wrap <= 0:

@@ -486,7 +486,7 @@ class MediaTerminal(BaseTerminal):
         for i, v in enumerate(self.results):
             num = f"{i + 1:2d}."
             dur = f" [{v['duration']}]" if v['duration'] else ""
-            title = v['title'][:cfg.COLS - len(num) - len(dur) - 2]
+            title = v["title"][:cfg.COLS - len(num) - len(dur) - 3]
             self.add_line(f"  {num} {title}{dur}")
         self.add_line("")
         self.add_line("  ENTER NUMBER TO PLAY  [ESC] NEW SEARCH")
@@ -614,6 +614,9 @@ class MediaScreen(Screen):
     def say(self, text):
         self._pending_say = text
         return True
+
+    def text_lines(self):
+        return self.terminal.lines if self.terminal else None
 
     def _flush_say(self):
         if not self._pending_say or not self.terminal:
