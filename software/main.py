@@ -19,6 +19,7 @@ Remote API (port 8080):
     POST /volume    {"delta": 0.1}   (negative to lower)
     POST /pause
     POST /screen    {"key": "5"}     (switch screen, same as Ctrl+key)
+    POST /say       {"text": "...", "key": "2"}  (type into Claude/Mother/MEDIA)
     POST /loop/play {"index": 3}     (start a CARTOONS playlist entry)
     POST /loop/next, /loop/prev
 
@@ -82,6 +83,17 @@ def main():
             loop_screen.jump(index)
         mgr.post(run)
 
+    def _say(key, text):
+        screen = mgr.screens.get(key)
+        if screen is None or not screen.accepts_text:
+            return False
+
+        def run():
+            mgr.set_active(key)
+            screen.say(text)
+        mgr.post(run)
+        return True
+
     def _loop_step(step):
         def run():
             mgr.set_active("5")
@@ -98,6 +110,7 @@ def main():
         loop=loop_screen,
         loop_jump=_loop_jump,
         loop_step=_loop_step,
+        say=_say,
     )
     api.start()
 

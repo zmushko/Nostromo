@@ -39,6 +39,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/volume": self._handle_volume,
             "/pause": self._handle_pause,
             "/screen": self._handle_screen,
+            "/say": self._handle_say,
             "/loop/play": self._handle_loop_play,
             "/loop/next": lambda: self._handle_loop_step(+1),
             "/loop/prev": lambda: self._handle_loop_step(-1),
@@ -168,6 +169,30 @@ class _Handler(BaseHTTPRequestHandler):
         print(f"[api] switch screen: {key}", file=sys.stderr)
         self._respond(200, {"status": "ok", "key": key})
 
+    def _handle_say(self):
+        """Type a line into a screen's prompt (Claude, Mother or MEDIA)."""
+        api = self.server.api
+        data = self._read_json()
+        text = (data or {}).get("text", "")
+        if not isinstance(text, str) or not text.strip():
+            self._respond(400, {"error": "need non-empty 'text' field"})
+            return
+        text = " ".join(text.split())[:500]
+        active, screens = self._screens_info()
+        key = str((data or {}).get("key") or active or "")
+        if key not in [k for k, _ in screens]:
+            self._respond(400, {"error": "unknown screen", "key": key})
+            return
+        if not api.say:
+            self._respond(503, {"error": "say not available"})
+            return
+        if not api.say(key, text):
+            self._respond(400, {"error": "screen has no text prompt",
+                                "key": key})
+            return
+        print(f"[api] say -> {key}: {text[:60]}", file=sys.stderr)
+        self._respond(200, {"status": "queued", "key": key, "text": text})
+
     # ── loop (CARTOONS) ──────────────────────────────────────────────
 
     def _loop_state(self):
@@ -264,7 +289,7 @@ class RemoteAPI:
 
     def __init__(self, port=8080, play_callback=None, get_player=None,
                  get_screens=None, switch_screen=None,
-                 loop=None, loop_jump=None, loop_step=None):
+                 loop=None, loop_jump=None, loop_step=None, say=None):
         self.port = port
         self.play_callback = play_callback
         self.get_player = get_player
@@ -273,6 +298,7 @@ class RemoteAPI:
         self.loop = loop                    # LoopScreen instance (read-only here)
         self.loop_jump = loop_jump          # (index) -> None, queued
         self.loop_step = loop_step          # (+1/-1) -> None, queued
+        self.say = say                      # (key, text) -> bool, queued
         self._server = None
         self._thread = None
 

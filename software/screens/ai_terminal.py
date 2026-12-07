@@ -218,6 +218,20 @@ class AITerminalScreen(Screen):
         self.terminal = None
         self.brain = None
         self.logger = None
+        self._pending_say = None
+
+    @property
+    def accepts_text(self):
+        return True
+
+    def say(self, text):
+        self._pending_say = text
+        return True
+
+    def _flush_say(self):
+        if self._pending_say and self.terminal and self.terminal.accepts_input:
+            text, self._pending_say = self._pending_say, None
+            self.terminal.type_and_submit(text)
 
     def init(self, renderer):
         super().init(renderer)
@@ -239,6 +253,7 @@ class AITerminalScreen(Screen):
     def update(self):
         if self.terminal:
             self.terminal.update()
+            self._flush_say()
 
     def render(self):
         if self.terminal:
@@ -247,7 +262,8 @@ class AITerminalScreen(Screen):
     def is_alive(self):
         # AI terminal needs update when waiting for API response
         if self.terminal:
-            return self.terminal._waiting or self.terminal._printing
+            return (self.terminal._waiting or self.terminal._printing
+                    or self._pending_say is not None)
         return False
 
     def cleanup(self):

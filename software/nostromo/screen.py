@@ -68,6 +68,18 @@ class Screen:
         """Return True while full-screen video plays (keeps screensaver off)."""
         return False
 
+    @property
+    def accepts_text(self):
+        """True if say() is supported (the screen has a text prompt)."""
+        return False
+
+    def say(self, text):
+        """Hand a line of text to the screen as if typed at its prompt.
+
+        The text is kept until the screen can take it (boot finished,
+        previous answer printed). Main thread only."""
+        return False
+
     def is_alive(self):
         """Return True if this screen needs update() when inactive.
 

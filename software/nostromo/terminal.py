@@ -244,6 +244,21 @@ class BaseTerminal:
         self.input_buf = ""
         self.on_submit(query)
 
+    @property
+    def accepts_input(self):
+        """True when typed text would be accepted right now."""
+        return not self.booting and not self.busy
+
+    def type_and_submit(self, text):
+        """Enter `text` as if typed at the prompt and press Enter.
+
+        Returns False when the terminal is booting or busy."""
+        if not self.accepts_input:
+            return False
+        self.input_buf = text.strip()
+        self.submit()
+        return True
+
     def handle_key(self, event):
         """Process a KEYDOWN event. Returns True if handled."""
         # Scrolling — works in any state

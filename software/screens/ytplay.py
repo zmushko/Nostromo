@@ -605,6 +605,27 @@ class MediaScreen(Screen):
         super().__init__("MEDIA", "C-3")
         self.terminal = None
         self.logger = None
+        self._pending_say = None
+
+    @property
+    def accepts_text(self):
+        return True
+
+    def say(self, text):
+        self._pending_say = text
+        return True
+
+    def _flush_say(self):
+        if not self._pending_say or not self.terminal:
+            return
+        vp = self.terminal.video_player
+        if vp.playing:
+            vp.stop()
+            self.terminal.add_line("  PLAYBACK STOPPED.")
+            self.terminal.add_line("")
+        if self.terminal.accepts_input:
+            text, self._pending_say = self._pending_say, None
+            self.terminal.type_and_submit(text)
 
     def init(self, renderer):
         super().init(renderer)
@@ -621,6 +642,7 @@ class MediaScreen(Screen):
     def update(self):
         if self.terminal:
             self.terminal.update()
+            self._flush_say()
 
     def render(self):
         if self.terminal:
@@ -655,6 +677,8 @@ class MediaScreen(Screen):
             if self.terminal._searching or self.terminal._resolving:
                 return True
             if not self.terminal._play_queue.empty():
+                return True
+            if self._pending_say is not None:
                 return True
         return False
 

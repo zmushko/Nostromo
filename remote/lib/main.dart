@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 void main() => runApp(const NostromoRemoteApp());
 
@@ -63,11 +64,19 @@ class _HomePageState extends State<HomePage> {
   String _loopName = '';
   static const _loopKey = '5';
 
+  // Voice / text input
+  final _stt = stt.SpeechToText();
+  final _sayController = TextEditingController();
+  bool _sttReady = false;
+  bool _listening = false;
+  String _voiceNote = '';
+
   @override
   void initState() {
     super.initState();
     _loadHost();
     _listenShare();
+    _initSpeech();
   }
 
   @override
@@ -75,6 +84,7 @@ class _HomePageState extends State<HomePage> {
     _pollTimer?.cancel();
     _shareSub?.cancel();
     _hostController.dispose();
+    _sayController.dispose();
     super.dispose();
   }
 
@@ -171,11 +181,6 @@ class _HomePageState extends State<HomePage> {
     _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _fetchStatus());
   }
 
-  void _stopPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-  }
-
   Future<void> _fetchStatus() async {
     final host = _hostController.text.trim();
     if (host.isEmpty) return;
@@ -266,6 +271,154 @@ class _HomePageState extends State<HomePage> {
     final m = seconds ~/ 60;
     final s = (seconds % 60).toInt();
     return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  // ─── Voice control ─────────────────────────────────────────
+
+  Future<void> _initSpeech() async {
+    try {
+      final ok = await _stt.initialize(
+        onStatus: (s) {
+          if (!mounted) return;
+          setState(() => _listening = s == 'listening');
+        },
+        onError: (e) {
+          if (!mounted) return;
+          setState(() {
+            _listening = false;
+            _voiceNote = 'VOICE: ${e.errorMsg}';
+          });
+        },
+      );
+      if (mounted) setState(() => _sttReady = ok);
+    } catch (_) {
+      if (mounted) setState(() => _sttReady = false);
+    }
+  }
+
+  Future<void> _toggleListen() async {
+    if (!_sttReady) {
+      _showSnack('SPEECH RECOGNITION UNAVAILABLE');
+      return;
+    }
+    if (_listening) {
+      await _stt.stop();
+      return;
+    }
+    setState(() {
+      _voiceNote = '';
+      _sayController.text = '';
+    });
+    await _stt.listen(
+      listenOptions: stt.SpeechListenOptions(
+        localeId: 'ru_RU',
+        listenFor: const Duration(seconds: 15),
+        pauseFor: const Duration(seconds: 3),
+        partialResults: true,
+        cancelOnError: true,
+      ),
+      onResult: (r) {
+        if (!mounted) return;
+        setState(() => _sayController.text = r.recognizedWords);
+        if (r.finalResult && r.recognizedWords.trim().isNotEmpty) {
+          _handleUtterance(r.recognizedWords);
+        }
+      },
+    );
+  }
+
+  void _sendTyped() {
+    final text = _sayController.text.trim();
+    if (text.isEmpty) return;
+    _handleUtterance(text);
+  }
+
+  // Screens that take a typed line.
+  static const _textScreens = {'1', '2', '3'};
+
+  static const _screenWords = <String, List<String>>{
+    '1': ['клод', 'клауд', 'claude'],
+    '2': ['мать', 'мама', 'mother', 'мазер'],
+    '3': ['ютуб', 'youtube', 'медиа', 'media'],
+    '4': ['настройк', 'конфиг', 'config'],
+    '5': ['мультфильм', 'мультик', 'cartoon'],
+  };
+
+  static bool _hasAny(String s, List<String> words) =>
+      words.any((w) => s.contains(w));
+
+  /// Routes a spoken or typed phrase: short phrases are commands,
+  /// everything else is a line for Claude, Mother or the MEDIA search.
+  void _handleUtterance(String raw) {
+    final text = raw.trim();
+    final s = text.toLowerCase();
+    final words = s.split(RegExp(r'\s+'));
+    final short = words.length <= 3;
+
+    // Transport
+    if (short) {
+      if (_hasAny(s, ['следующ', 'дальше', 'пропусти', 'next'])) {
+        _voice('NEXT', () => _loopStep(1));
+        return;
+      }
+      if (_hasAny(s, ['предыдущ', 'назад', 'previous'])) {
+        _voice('PREVIOUS', () => _loopStep(-1));
+        return;
+      }
+      if (_hasAny(s, ['пауза', 'стоп', 'продолж', 'пуск', 'pause', 'stop', 'play'])) {
+        _voice('PAUSE', _togglePause);
+        return;
+      }
+      if (_hasAny(s, ['громче', 'louder', 'volume up'])) {
+        _voice('VOLUME UP', () => _volumeChange(0.2));
+        return;
+      }
+      if (_hasAny(s, ['тише', 'quieter', 'volume down'])) {
+        _voice('VOLUME DOWN', () => _volumeChange(-0.2));
+        return;
+      }
+      // Screen switch: "мультфильмы", "включи клода", "mother"
+      for (final e in _screenWords.entries) {
+        if (_hasAny(s, e.value)) {
+          _voice('SCREEN ${e.key}', () => _switchScreen(e.key));
+          return;
+        }
+      }
+    }
+
+    // YouTube search: "найди ...", "поищи ...", "включи видео ..."
+    for (final prefix in ['найди ', 'поищи ', 'включи видео ', 'видео ', 'search ']) {
+      if (s.startsWith(prefix)) {
+        _voice('SEARCH', () => _say('3', text.substring(prefix.length)));
+        return;
+      }
+    }
+
+    // Addressed line: "мама, где Эш" / "клод, ..." goes to that screen
+    String? target;
+    final first = words.first.replaceAll(RegExp(r'[^\wа-яё]'), '');
+    if (_hasAny(first, _screenWords['2']!)) target = '2';
+    if (_hasAny(first, _screenWords['1']!)) target = '1';
+    // Otherwise whatever text screen is on; Mother when none is
+    target ??= _textScreens.contains(_activeScreen) ? _activeScreen : '2';
+    _voice('TO ${_screenLabel(target)}', () => _say(target!, text));
+  }
+
+  String _screenLabel(String key) {
+    for (final s in _screens) {
+      if (s['key'] == key) return s['name']!;
+    }
+    return key;
+  }
+
+  void _voice(String label, VoidCallback action) {
+    setState(() => _voiceNote = label);
+    action();
+  }
+
+  Future<void> _say(String key, String text) async {
+    await _postCommand('/say', {'key': key, 'text': text});
+    if (mounted) setState(() => _sayController.text = '');
   }
 
   // ─── Share intent ──────────────────────────────────────────
@@ -493,6 +646,50 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
                 const SizedBox(height: 16),
+              ],
+
+              // Voice / text line to Claude, Mother or MEDIA
+              if (_connected) ...[
+                Row(
+                  children: [
+                    IconButton(
+                      icon: Icon(_listening ? Icons.mic : Icons.mic_none,
+                          color: _listening ? Colors.redAccent : _green, size: 32),
+                      onPressed: _toggleListen,
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _sayController,
+                        style: const TextStyle(
+                            color: _green, fontFamily: 'monospace', fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: _listening ? 'LISTENING...' : 'SAY OR TYPE',
+                          hintStyle: const TextStyle(color: _dim),
+                          isDense: true,
+                          enabledBorder: const OutlineInputBorder(
+                              borderSide: BorderSide(color: _dim)),
+                          focusedBorder: const OutlineInputBorder(
+                              borderSide: BorderSide(color: _green)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                        ),
+                        onSubmitted: (_) => _sendTyped(),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.send, color: _green, size: 24),
+                      onPressed: _sendTyped,
+                    ),
+                  ],
+                ),
+                if (_voiceNote.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12, top: 2),
+                    child: Text(_voiceNote,
+                        style: const TextStyle(
+                            color: _dim, fontSize: 11, fontFamily: 'monospace')),
+                  ),
+                const SizedBox(height: 12),
               ],
 
               // CARTOONS: current title, prev / next
