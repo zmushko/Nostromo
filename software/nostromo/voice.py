@@ -45,7 +45,11 @@ SAMPLE_RATE = 22050
 _CHANNEL_ID = 0          # reserved in sound.init(); see _channel()
 
 # Sentence ends: punctuation followed by whitespace, but not "1. " of a menu.
-_SENTENCE_END = re.compile(r"(?<=[^\d\s][.!?…])\s+|\n{2,}")
+_SENTENCE_END = re.compile(
+    r"(?<=[^\d\s][.!?…])\s+"        # end of sentence
+    r"|(?<=:)\n"                      # heading line
+    r"|\n(?=\s*\d+[.)]\s)"            # before a numbered item
+    r"|\n{2,}")
 _HAS_LETTERS = re.compile(r"[A-Za-z\u0400-\u04ff]")
 _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 _LONG_NUMBER = re.compile(r"\d{5,}")
