@@ -38,6 +38,7 @@ SOUND = True          # horizontal scanline overlay
 CHAR_DELAY_MS    = 30
 CURSOR_BLINK_MS  = 530
 BOOT_CHAR_DELAY  = 8
+BOOT_CHARS_PER_FRAME = 3
 
 # Terminal geometry (set by app.init_display)
 COLS = 63

@@ -14,7 +14,6 @@ from nostromo.screen import Screen
 from nostromo.terminal import BaseTerminal
 from nostromo.logger import SessionLogger
 from nostromo import config as cfg
-from nostromo import sound
 from nostromo.voice import voice, split_sentences
 
 
@@ -173,10 +172,8 @@ class AITerminal(BaseTerminal):
         if ch == '\n':
             self.add_line(self._partial_line)
             self._partial_line = ""
-            sound.play_line_pip()
         else:
             self._partial_line += ch
-            sound.play_tick()
 
         self._last_char_time = now
 

@@ -8,7 +8,6 @@ Subclass or compose to build applications.
 import os
 import pygame
 from . import config as cfg
-from . import sound
 from .crt import CRTRenderer
 from .keyboard import KeyboardLayout
 
@@ -351,14 +350,15 @@ class BaseTerminal:
             self._boot_current_line = ""
             self._boot_index += 1
             self._boot_char_index = 0
-            self._last_char_time = now + 30
-            sound.play_line_pip()
+            self._last_char_time = now
             return
 
-        self._boot_current_line += line[self._boot_char_index]
-        self._boot_char_index += 1
+        # update() runs once per frame, so the frame rate caps the typing
+        # speed; several characters per frame is the only way to go faster.
+        end = min(self._boot_char_index + cfg.BOOT_CHARS_PER_FRAME, len(line))
+        self._boot_current_line += line[self._boot_char_index:end]
+        self._boot_char_index = end
         self._last_char_time = now
-        sound.play_tick()
 
     # ─── Rendering ──────────────────────────────────────────────────────
 

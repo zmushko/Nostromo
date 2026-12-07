@@ -69,6 +69,10 @@ class _HomePageState extends State<HomePage> {
   final _sayController = TextEditingController();
   bool _sttReady = false;
   bool _listening = false;
+  bool _utteranceTaken = false;   // one final result per listen session
+  String _lastVoiceText = '';
+  DateTime _lastVoiceAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _appVersion = 'v1.0.3';
   bool? _speechOn;            // null = device has no voice output
   bool _speaking = false;
   String _voiceNote = '';
@@ -327,6 +331,7 @@ class _HomePageState extends State<HomePage> {
       _voiceNote = '';
       _sayController.text = '';
     });
+    _utteranceTaken = false;
     await _stt.listen(
       listenOptions: stt.SpeechListenOptions(
         localeId: 'ru_RU',
@@ -338,9 +343,19 @@ class _HomePageState extends State<HomePage> {
       onResult: (r) {
         if (!mounted) return;
         setState(() => _sayController.text = r.recognizedWords);
-        if (r.finalResult && r.recognizedWords.trim().isNotEmpty) {
-          _handleUtterance(r.recognizedWords);
-        }
+        // Android delivers the final result twice (on pause and again on
+        // stop); act on the first one only and end the session ourselves.
+        final words = r.recognizedWords.trim();
+        if (!r.finalResult || words.isEmpty) return;
+        final now = DateTime.now();
+        final repeat = words == _lastVoiceText &&
+            now.difference(_lastVoiceAt) < const Duration(seconds: 20);
+        if (_utteranceTaken || repeat) return;
+        _utteranceTaken = true;
+        _lastVoiceText = words;
+        _lastVoiceAt = now;
+        _stt.stop();
+        _handleUtterance(words, 'voice');
       },
     );
   }
@@ -348,7 +363,7 @@ class _HomePageState extends State<HomePage> {
   void _sendTyped() {
     final text = _sayController.text.trim();
     if (text.isEmpty) return;
-    _handleUtterance(text);
+    _handleUtterance(text, 'typed');
   }
 
   // Screens that take a typed line.
@@ -367,7 +382,13 @@ class _HomePageState extends State<HomePage> {
 
   /// Routes a spoken or typed phrase: short phrases are commands,
   /// everything else is a line for Claude, Mother or the MEDIA search.
-  void _handleUtterance(String raw) {
+  String _utteranceSrc = '?';
+  int _saySeq = 0;
+  String _lastSaid = '';
+  DateTime _lastSaidAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _handleUtterance(String raw, String src) {
+    _utteranceSrc = src;
     final text = raw.trim();
     final s = text.toLowerCase();
     final words = s.split(RegExp(r'\s+'));
@@ -435,7 +456,22 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _say(String key, String text) async {
-    await _postCommand('/say', {'key': key, 'text': text});
+    final now = DateTime.now();
+    final stamp = '$key|$text';
+    if (stamp == _lastSaid &&
+        now.difference(_lastSaidAt) < const Duration(seconds: 15)) {
+      setState(() => _voiceNote = 'DUPLICATE SKIPPED (${_utteranceSrc})');
+      return;
+    }
+    _lastSaid = stamp;
+    _lastSaidAt = now;
+    _saySeq++;
+    await _postCommand('/say', {
+      'key': key,
+      'text': text,
+      'src': _utteranceSrc,
+      'n': _saySeq,
+    });
     if (mounted) setState(() => _sayController.text = '');
   }
 
@@ -547,7 +583,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 20),
               // Title
               const Text(
-                'NOSTROMO REMOTE',
+                'NOSTROMO REMOTE $_appVersion',
                 style: TextStyle(
                   color: _green,
                   fontSize: 24,

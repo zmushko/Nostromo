@@ -16,13 +16,13 @@ Environment (set in local.env):
     NOSTROMO_VOICE_DIR=path     where the .onnx voices live (~/mother-voices)
     NOSTROMO_VOICE_RU=name      Russian voice   (ru_RU-irina-medium)
     NOSTROMO_VOICE_EN=name      English voice   (en_US-lessac-medium)
+    NOSTROMO_VOICE_VOLUME=0.4   speech gain, 0..1
 
 Text is spoken sentence by sentence as it streams in from the API, so the
 first words come out while the typewriter is still printing.  speak() is
 safe to call from any thread; synthesis runs in a worker thread and playback
-goes through a reserved pygame mixer channel, the same mixer the terminal
-ticks use (22050 Hz mono, which is exactly what the medium piper voices
-produce).
+goes through a reserved pygame mixer channel, resampled from the 22050 Hz
+mono the medium piper voices produce to whatever the mixer runs at.
 """
 
 import os
@@ -40,6 +40,11 @@ _VOICE_DIR = os.path.expanduser(
     os.environ.get("NOSTROMO_VOICE_DIR", "~/mother-voices"))
 _VOICE_RU = os.environ.get("NOSTROMO_VOICE_RU", "ru_RU-irina-medium")
 _VOICE_EN = os.environ.get("NOSTROMO_VOICE_EN", "en_US-lessac-medium")
+try:
+    _VOLUME = min(1.0, max(0.0, float(
+        os.environ.get("NOSTROMO_VOICE_VOLUME", "0.4"))))
+except ValueError:
+    _VOLUME = 0.4
 
 SAMPLE_RATE = 22050
 _CHANNEL_ID = 0          # reserved in sound.init(); see _channel()
@@ -185,7 +190,7 @@ class Voice:
         ch, rate, nch = self._channel()
         if ch is None or gen != self._generation:
             return
-        pcm = _mainframe_filter(np.concatenate(chunks), rate, nch)
+        pcm = _to_mixer(np.concatenate(chunks), rate, nch)
         snd = pygame.mixer.Sound(buffer=pcm.tobytes())
         print(f"[voice] {lang} {len(pcm) / (rate * nch):.1f}s: {spoken[:50]}",
               file=sys.stderr)
@@ -243,16 +248,13 @@ def _prepare(text, lang):
     return t.lower() if lang == "en" else t
 
 
-def _mainframe_filter(x, rate, nch):
-    """Resample 22050 mono piper output to the mixer format, int16 frames,
-    with a subtle 2122-mainframe colour: a touch lower, a touch of hiss."""
-    # Pitch/tempo down ~6% and rate conversion in one linear resample.
-    n = int(len(x) * 1.06 * rate / SAMPLE_RATE)
+def _to_mixer(x, rate, nch):
+    """Resample 22050 mono piper output to the mixer format, int16 frames.
+    The voice is left as piper made it; only the gain is applied."""
+    n = int(len(x) * rate / SAMPLE_RATE)
     x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x)
-    x = x.astype(np.float32)
-    # Light hiss and a tail so it doesn't stop dead.
-    hiss = np.random.uniform(-1, 1, len(x)).astype(np.float32) * 0.004
-    x = x * 0.9 + hiss
+    x = x.astype(np.float32) * _VOLUME
+    # A short silent tail so the utterance doesn't stop dead.
     x = np.concatenate([x, np.zeros(int(rate * 0.15), np.float32)])
     x = np.clip(x, -1.0, 1.0)
     pcm = (x * 32767).astype(np.int16)

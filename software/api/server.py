@@ -10,6 +10,7 @@ Usage:
 
 import re
 import sys
+import time
 import json
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -191,7 +192,11 @@ class _Handler(BaseHTTPRequestHandler):
             self._respond(400, {"error": "screen has no text prompt",
                                 "key": key})
             return
-        print(f"[api] say -> {key}: {text[:60]}", file=sys.stderr)
+        print(f"[api] say -> {key}: {text[:60]}  "
+              f"(src={data.get('src', '-')} n={data.get('n', '-')}, "
+              f"from {self.client_address[0]}:{self.client_address[1]}, "
+              f"{self.headers.get('User-Agent', '?')}, "
+              f"{time.strftime('%H:%M:%S')})", file=sys.stderr)
         self._respond(200, {"status": "queued", "key": key, "text": text})
 
     def _handle_voice(self):
