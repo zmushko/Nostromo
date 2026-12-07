@@ -40,6 +40,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/pause": self._handle_pause,
             "/screen": self._handle_screen,
             "/say": self._handle_say,
+            "/voice": self._handle_voice,
             "/loop/play": self._handle_loop_play,
             "/loop/next": lambda: self._handle_loop_step(+1),
             "/loop/prev": lambda: self._handle_loop_step(-1),
@@ -193,6 +194,27 @@ class _Handler(BaseHTTPRequestHandler):
         print(f"[api] say -> {key}: {text[:60]}", file=sys.stderr)
         self._respond(200, {"status": "queued", "key": key, "text": text})
 
+    def _handle_voice(self):
+        """Speech output: {"enabled": true/false} toggles, {"stop": true} cuts."""
+        v = self.server.api.voice
+        if v is None:
+            self._respond(503, {"error": "voice not available"})
+            return
+        data = self._read_json() or {}
+        if "enabled" in data:
+            v.set_enabled(bool(data["enabled"]))
+            print(f"[api] voice {'on' if v.enabled else 'off'}", file=sys.stderr)
+        if data.get("stop"):
+            v.stop()
+        self._respond(200, self._voice_state())
+
+    def _voice_state(self):
+        v = self.server.api.voice
+        if v is None:
+            return None
+        return {"enabled": bool(v.enabled), "available": bool(v.available),
+                "speaking": bool(v.speaking)}
+
     # ── loop (CARTOONS) ──────────────────────────────────────────────
 
     def _loop_state(self):
@@ -255,6 +277,9 @@ class _Handler(BaseHTTPRequestHandler):
         loop = self._loop_state()
         if loop is not None:
             out["loop"] = loop
+        voice = self._voice_state()
+        if voice is not None:
+            out["voice"] = voice
         player = self._get_player()
         if player:
             try:
@@ -289,7 +314,8 @@ class RemoteAPI:
 
     def __init__(self, port=8080, play_callback=None, get_player=None,
                  get_screens=None, switch_screen=None,
-                 loop=None, loop_jump=None, loop_step=None, say=None):
+                 loop=None, loop_jump=None, loop_step=None, say=None,
+                 voice=None):
         self.port = port
         self.play_callback = play_callback
         self.get_player = get_player
@@ -299,6 +325,7 @@ class RemoteAPI:
         self.loop_jump = loop_jump          # (index) -> None, queued
         self.loop_step = loop_step          # (+1/-1) -> None, queued
         self.say = say                      # (key, text) -> bool, queued
+        self.voice = voice                  # nostromo.voice.Voice or None
         self._server = None
         self._thread = None
 

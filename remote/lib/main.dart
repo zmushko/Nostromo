@@ -69,6 +69,8 @@ class _HomePageState extends State<HomePage> {
   final _sayController = TextEditingController();
   bool _sttReady = false;
   bool _listening = false;
+  bool? _speechOn;            // null = device has no voice output
+  bool _speaking = false;
   String _voiceNote = '';
 
   @override
@@ -198,6 +200,14 @@ class _HomePageState extends State<HomePage> {
           _volume = data['volume'] ?? 100;
           _muted = data['muted'] ?? false;
           _activeScreen = (data['screen'] ?? '').toString();
+          final voice = data['voice'];
+          if (voice is Map && voice['available'] == true) {
+            _speechOn = voice['enabled'] == true;
+            _speaking = voice['speaking'] == true;
+          } else {
+            _speechOn = null;
+            _speaking = false;
+          }
           final loop = data['loop'];
           if (loop is Map) {
             _loopIndex = (loop['index'] ?? -1) as int;
@@ -263,6 +273,14 @@ class _HomePageState extends State<HomePage> {
   void _volumeChange(double delta) => _postCommand('/volume', {'delta': delta});
   void _togglePause() => _postCommand('/pause', {});
   void _switchScreen(String key) => _postCommand('/screen', {'key': key});
+
+  void _toggleSpeech() {
+    final on = !(_speechOn ?? false);
+    setState(() => _speechOn = on);
+    _postCommand('/voice', {'enabled': on});
+  }
+
+  void _hush() => _postCommand('/voice', {'stop': true});
   void _loopPlay(int index) => _postCommand('/loop/play', {'index': index});
   void _loopStep(int step) =>
       _postCommand(step > 0 ? '/loop/next' : '/loop/prev', {});
@@ -680,6 +698,20 @@ class _HomePageState extends State<HomePage> {
                       icon: const Icon(Icons.send, color: _green, size: 24),
                       onPressed: _sendTyped,
                     ),
+                    if (_speechOn != null)
+                      GestureDetector(
+                        onLongPress: _hush,   // cut the current utterance
+                        child: IconButton(
+                          tooltip: _speechOn! ? 'SPEECH ON (hold: hush)' : 'SPEECH OFF',
+                          icon: Icon(
+                              _speechOn!
+                                  ? (_speaking ? Icons.record_voice_over : Icons.volume_up)
+                                  : Icons.volume_off,
+                              color: _speechOn! ? _green : _dim,
+                              size: 24),
+                          onPressed: _toggleSpeech,
+                        ),
+                      ),
                   ],
                 ),
                 if (_voiceNote.isNotEmpty)

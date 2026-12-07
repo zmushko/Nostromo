@@ -55,6 +55,7 @@ The app communicates with the Nostromo HTTP API on port 8080:
 | POST   | /loop/play | `{"index": 3}`         | Play a playlist entry  |
 | POST   | /loop/next, /loop/prev | `{}`       | Next / previous cartoon |
 | POST   | /say      | `{"text": "...", "key": "2"}` | Type a line into Claude (1), Mother (2) or MEDIA search (3) |
+| POST   | /voice    | `{"enabled": false}` or `{"stop": true}` | Speech output (piper on the Pi): toggle, or cut the current utterance |
 
 `/seek`, `/pause` and `/volume` act on whatever is on screen: the YouTube
 player or the CARTOONS loop. `/status` reports `screen`, `screen_name` and,

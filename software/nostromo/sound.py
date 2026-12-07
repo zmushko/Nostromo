@@ -26,6 +26,8 @@ def init():
         pygame.mixer.pre_init(SAMPLE_RATE, -16, CHANNELS, 256)
         if not pygame.mixer.get_init():
             pygame.mixer.init()
+        # Channel 0 is kept for speech (nostromo.voice); ticks use the rest.
+        pygame.mixer.set_reserved(1)
         _generate_sounds()
         _initialized = True
     except Exception as e:

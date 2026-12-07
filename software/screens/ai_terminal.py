@@ -15,6 +15,7 @@ from nostromo.terminal import BaseTerminal
 from nostromo.logger import SessionLogger
 from nostromo import config as cfg
 from nostromo import sound
+from nostromo.voice import voice, split_sentences
 
 
 class AIBrain:
@@ -60,11 +61,13 @@ class AITerminal(BaseTerminal):
     """Terminal with Claude API typewriter output."""
 
     def __init__(self, renderer, brain, logger, boot_lines, prompt,
-                 history_name=None):
+                 history_name=None, speak=True):
         super().__init__(renderer, boot_lines=boot_lines, prompt=prompt,
                          history_name=history_name)
         self.brain = brain
         self.logger = logger
+        self.speak = speak            # read answers aloud (nostromo.voice)
+        self._speech_buffer = ""
 
         # Typewriter
         self._output_queue = queue.Queue()
@@ -83,7 +86,9 @@ class AITerminal(BaseTerminal):
 
     def on_submit(self, query):
         self.logger.log_query(query)
+        voice.stop()
         self._response_buffer = []
+        self._speech_buffer = ""
         self._waiting = True
         self._printing = False
         self.set_busy(True)
@@ -116,6 +121,7 @@ class AITerminal(BaseTerminal):
                 break
 
             if item is None:
+                self._speak_pending(final=True)
                 if not self._char_queue:
                     self._finish_response()
                 else:
@@ -130,12 +136,27 @@ class AITerminal(BaseTerminal):
                 break
             else:
                 self._response_buffer.append(item)
+                self._speech_buffer += item
+                self._speak_pending()
                 for ch in item:
                     self._char_queue.append(ch)
                 if self._waiting:
                     self._waiting = False
                     self._printing = True
                     self._char_delay = cfg.CHAR_DELAY_MS
+
+    def _speak_pending(self, final=False):
+        """Hand complete sentences to the voice as the answer streams in."""
+        if not self.speak or not voice.enabled:
+            self._speech_buffer = ""
+            return
+        if final:
+            done, rest = [self._speech_buffer], ""
+        else:
+            done, rest = split_sentences(self._speech_buffer)
+        self._speech_buffer = rest
+        for sentence in done:
+            voice.speak(sentence)
 
     def _process_char_queue(self, now):
         if not self._char_queue:

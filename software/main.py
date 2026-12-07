@@ -20,6 +20,7 @@ Remote API (port 8080):
     POST /pause
     POST /screen    {"key": "5"}     (switch screen, same as Ctrl+key)
     POST /say       {"text": "...", "key": "2"}  (type into Claude/Mother/MEDIA)
+    POST /voice     {"enabled": false} / {"stop": true}  (speech output)
     POST /loop/play {"index": 3}     (start a CARTOONS playlist entry)
     POST /loop/next, /loop/prev
 
@@ -43,6 +44,7 @@ from nostromo.manager import ScreenManager
 
 from screens import claude, mother, ytplay, settings, loopplay
 from api.server import RemoteAPI
+from nostromo.voice import voice
 
 
 def main():
@@ -111,6 +113,7 @@ def main():
         loop_jump=_loop_jump,
         loop_step=_loop_step,
         say=_say,
+        voice=voice,
     )
     api.start()
 

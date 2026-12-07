@@ -8,6 +8,7 @@ import queue
 import pygame
 from . import config as cfg
 from . import sound
+from .voice import voice
 from .screensaver import Screensaver
 
 
@@ -81,6 +82,7 @@ class ScreenManager:
         old = self.active
         if old:
             old.on_deactivate()
+        voice.stop()
 
         self.active_key = key
         new_screen = self.screens[key]
