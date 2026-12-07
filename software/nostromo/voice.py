@@ -9,12 +9,12 @@ model files this module stays silent and the terminal works as before.
 Setup on the device:
     python3 -m pip install --user --break-system-packages piper-tts
     mkdir -p ~/mother-voices && cd ~/mother-voices
-    python3 -m piper_tts.download_voices ru_RU-denis-medium en_US-lessac-medium
+    python3 -m piper_tts.download_voices ru_RU-irina-medium en_US-lessac-medium
 
 Environment (set in local.env):
     NOSTROMO_VOICE=0            disable speech at startup (default 1)
     NOSTROMO_VOICE_DIR=path     where the .onnx voices live (~/mother-voices)
-    NOSTROMO_VOICE_RU=name      Russian voice   (ru_RU-denis-medium)
+    NOSTROMO_VOICE_RU=name      Russian voice   (ru_RU-irina-medium)
     NOSTROMO_VOICE_EN=name      English voice   (en_US-lessac-medium)
 
 Text is spoken sentence by sentence as it streams in from the API, so the
@@ -38,7 +38,7 @@ import pygame
 _ENABLED_DEFAULT = os.environ.get("NOSTROMO_VOICE", "1") != "0"
 _VOICE_DIR = os.path.expanduser(
     os.environ.get("NOSTROMO_VOICE_DIR", "~/mother-voices"))
-_VOICE_RU = os.environ.get("NOSTROMO_VOICE_RU", "ru_RU-denis-medium")
+_VOICE_RU = os.environ.get("NOSTROMO_VOICE_RU", "ru_RU-irina-medium")
 _VOICE_EN = os.environ.get("NOSTROMO_VOICE_EN", "en_US-lessac-medium")
 
 SAMPLE_RATE = 22050

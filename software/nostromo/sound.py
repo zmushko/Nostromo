@@ -9,8 +9,12 @@ import pygame
 from . import config as cfg
 
 # Mixer settings
-SAMPLE_RATE = 22050
+SAMPLE_RATE = 22050      # requested; pygame.init() usually wins with 44100
 CHANNELS = 1
+
+# What the mixer actually opened at; set in init(), used by the generators.
+_rate = SAMPLE_RATE
+_channels = CHANNELS
 
 _initialized = False
 _sounds = {}
@@ -28,6 +32,10 @@ def init():
             pygame.mixer.init()
         # Channel 0 is kept for speech (nostromo.voice); ticks use the rest.
         pygame.mixer.set_reserved(1)
+        # pygame.init() opens the mixer before we get here, so synthesize at
+        # whatever rate/channels it really has or every tick plays an octave up.
+        global _rate, _channels
+        _rate, _, _channels = pygame.mixer.get_init()
         _generate_sounds()
         _initialized = True
     except Exception as e:
@@ -46,7 +54,7 @@ def _make_tick(freq=3000, duration=0.06):
     Filtered noise burst — dot matrix / CRT character sound.
     Short noise shaped by resonant frequency, fast decay.
     """
-    n = int(SAMPLE_RATE * duration)
+    n = int(_rate * duration)
     t = np.linspace(0, duration, n, dtype=np.float32)
 
     env = np.exp(-t * 600)
@@ -61,7 +69,7 @@ def _make_line_pip(duration=0.100):
     """
     End-of-line pip — bright major chord at 3kHz.
     """
-    n = int(SAMPLE_RATE * duration)
+    n = int(_rate * duration)
     t = np.linspace(0, duration, n, dtype=np.float32)
 
     env = np.exp(-t * 30)
@@ -86,6 +94,8 @@ def _to_sound(signal):
     # Clip and convert to int16
     signal = np.clip(signal, -1.0, 1.0)
     pcm = (signal * 32767).astype(np.int16)
+    if _channels == 2:
+        pcm = np.repeat(pcm, 2)      # interleave L/R
     return pygame.mixer.Sound(buffer=pcm.tobytes())
 
 
