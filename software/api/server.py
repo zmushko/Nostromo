@@ -40,6 +40,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/seek": self._handle_seek,
             "/volume": self._handle_volume,
             "/pause": self._handle_pause,
+            "/stop": self._handle_stop,
             "/screen": self._handle_screen,
             "/say": self._handle_say,
             "/voice": self._handle_voice,
@@ -143,6 +144,18 @@ class _Handler(BaseHTTPRequestHandler):
             self._respond(200, {"status": "ok", "paused": player.paused})
         except Exception as e:
             self._respond(500, {"error": str(e)})
+
+    def _handle_stop(self):
+        api = self.server.api
+        if not api.stop_playback:
+            self._respond(501, {"error": "stop not supported"})
+            return
+        player = self._get_player()
+        if not player or not player.playing:
+            self._respond(503, {"error": "nothing playing"})
+            return
+        api.stop_playback()
+        self._respond(200, {"status": "queued"})
 
     # ── screens ──────────────────────────────────────────────────────
 
@@ -344,7 +357,7 @@ class RemoteAPI:
     def __init__(self, port=8080, play_callback=None, get_player=None,
                  get_screens=None, switch_screen=None,
                  loop=None, loop_jump=None, loop_step=None, say=None,
-                 voice=None, get_text=None):
+                 voice=None, get_text=None, stop_playback=None):
         self.port = port
         self.play_callback = play_callback
         self.get_player = get_player
@@ -356,6 +369,7 @@ class RemoteAPI:
         self.say = say                      # (key, text) -> bool, queued
         self.voice = voice                  # nostromo.voice.Voice or None
         self.get_text = get_text            # (key) -> list[str] | None
+        self.stop_playback = stop_playback  # () -> None, queued; stop active video
         self._server = None
         self._thread = None
 

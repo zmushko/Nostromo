@@ -49,6 +49,7 @@ The app communicates with the Nostromo HTTP API on port 8080:
 | POST   | /seek     | `{"seconds": 10}`       | Seek (negative = back) |
 | POST   | /volume   | `{"delta": 0.1}`        | Volume (negative = down) |
 | POST   | /pause    | `{}`                    | Toggle pause           |
+| POST   | /stop     | `{}`                    | Stop the video (MEDIA returns to search results) |
 | GET    | /screens  | —                       | Screen list + active   |
 | POST   | /screen   | `{"key": "5"}`          | Switch screen (Ctrl+key) |
 | GET    | /loop     | —                       | CARTOONS playlist + current |

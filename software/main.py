@@ -18,6 +18,7 @@ Remote API (port 8080):
     POST /seek      {"seconds": 10}  (negative to rewind)
     POST /volume    {"delta": 0.1}   (negative to lower)
     POST /pause
+    POST /stop
     POST /screen    {"key": "5"}     (switch screen, same as Ctrl+key)
     POST /say       {"text": "...", "key": "2"}  (type into Claude/Mother/MEDIA)
     POST /voice     {"enabled": false} / {"stop": true}  (speech output)
@@ -104,6 +105,19 @@ def main():
             return None
         return screen.text_lines()
 
+    def _stop_playback():
+        """Same as ESC on the device: stop the video of the active screen."""
+        def run():
+            if mgr.active_key == "5":
+                loop_screen.video_player.stop()
+                return
+            term = media_screen.terminal
+            if term.video_player.playing:
+                term.video_player.stop()
+                term.add_line("  PLAYBACK STOPPED.")
+                term.add_line("")
+        mgr.post(run)
+
     def _loop_step(step):
         def run():
             mgr.set_active("5")
@@ -123,6 +137,7 @@ def main():
         say=_say,
         voice=voice,
         get_text=_get_text,
+        stop_playback=_stop_playback,
     )
     api.start()
 

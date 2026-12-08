@@ -66,6 +66,16 @@ class _HomePageState extends State<HomePage> {
   int _loopIndex = -1;
   String _loopName = '';
   static const _loopKey = '5';
+  static const _mediaKey = '3';
+
+  /// Transport buttons: CARTOONS always, MEDIA only while a video plays.
+  bool get _showTransport =>
+      _activeScreen == _loopKey || (_activeScreen == _mediaKey && _playing);
+
+  /// Terminal mirror: text screens; MEDIA only between videos.
+  bool get _showMirror =>
+      _mirrorScreens.contains(_activeScreen) &&
+      !(_activeScreen == _mediaKey && _playing);
 
   // Voice / text input
   final _stt = stt.SpeechToText();
@@ -75,7 +85,7 @@ class _HomePageState extends State<HomePage> {
   bool _utteranceTaken = false;   // one final result per listen session
   String _lastVoiceText = '';
   DateTime _lastVoiceAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const _appVersion = 'v1.1.0';
+  static const _appVersion = 'v1.2.0';
   bool? _speechOn;            // null = device has no voice output
   bool _speaking = false;
   String _voiceNote = '';
@@ -324,6 +334,7 @@ class _HomePageState extends State<HomePage> {
   void _seek(double seconds) => _postCommand('/seek', {'seconds': seconds});
   void _volumeChange(double delta) => _postCommand('/volume', {'delta': delta});
   void _togglePause() => _postCommand('/pause', {});
+  void _stop() => _postCommand('/stop', {});
   void _switchScreen(String key) => _postCommand('/screen', {'key': key});
 
   void _toggleSpeech() {
@@ -832,8 +843,8 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 8),
               ],
 
-              // Remote control
-              if (_connected && _playing) ...[
+              // Transport: MEDIA while a video plays, CARTOONS always
+              if (_connected && _showTransport) ...[
                 // Progress
                 Text(
                   '${_fmtTime(_position)} / ${_fmtTime(_duration)}',
@@ -862,6 +873,10 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(width: 24),
                     _controlBtn(Icons.forward_10, () => _seek(10)),
+                    if (_activeScreen == _mediaKey) ...[
+                      const SizedBox(width: 24),
+                      _controlBtn(Icons.stop, _stop),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -884,10 +899,7 @@ class _HomePageState extends State<HomePage> {
 
               if (_connected && _activeScreen == _loopKey && _loopFiles.isNotEmpty)
                 Expanded(child: _cartoonList())
-              else if (_connected &&
-                  _mirrorScreens.contains(_activeScreen) &&
-                  _mirrorKey == _activeScreen &&
-                  !_playing)
+              else if (_connected && _showMirror && _mirrorKey == _activeScreen)
                 Expanded(child: _mirrorView())
               else ...[
                 const Spacer(),
